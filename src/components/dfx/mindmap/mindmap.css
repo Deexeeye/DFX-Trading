@@ -1,0 +1,626 @@
+/* ==========================================================================
+   DFX Trading — Mind Maps UI (Overview & Visual Canvas Editor)
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Overview Page Layout
+   -------------------------------------------------------------------------- */
+.mm-overview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.mm-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mm-session-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 5px 12px;
+  border-radius: 100px;
+}
+
+.mm-header-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 2px;
+}
+
+.mm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--flame-1);
+  background: rgba(255, 122, 24, 0.12);
+  border: 1px solid rgba(255, 122, 24, 0.28);
+  padding: 4px 11px;
+  border-radius: 100px;
+  margin-bottom: 8px;
+}
+
+.mm-title {
+  font-size: clamp(26px, 3.5vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+  margin: 0;
+  line-height: 1.15;
+}
+
+.mm-counter-sub {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  margin-top: 5px;
+}
+
+.mm-main-panel {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  min-height: 540px;
+  padding: 36px 30px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Empty State */
+.mm-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin: auto;
+  max-width: 480px;
+  padding: 60px 20px;
+}
+
+.mm-empty-brain-icon {
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(255, 106, 0, 0.15) 0%, rgba(255, 0, 85, 0.12) 100%);
+  border: 1.5px solid rgba(255, 106, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--hover-primary);
+  margin-bottom: 22px;
+  box-shadow: 0 8px 28px -4px rgba(255, 106, 0, 0.28);
+  animation: brainFloat 3.5s ease-in-out infinite alternate;
+}
+
+@keyframes brainFloat {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-6px); }
+}
+
+.mm-empty-title {
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--text-1);
+  margin: 0 0 8px 0;
+  letter-spacing: -0.01em;
+}
+
+.mm-empty-desc {
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.55;
+  margin: 0 0 24px 0;
+}
+
+/* Mind Maps Cards Grid (When maps exist) */
+.mm-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+  width: 100%;
+}
+
+.mm-map-card {
+  background: var(--bg-900);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 190px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: transform var(--hover-transition), border-color var(--hover-transition), box-shadow var(--hover-transition);
+}
+
+.mm-map-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--hover-primary-border);
+  box-shadow: 0 10px 28px -4px rgba(255, 106, 0, 0.16);
+}
+
+.mm-map-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.mm-map-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-1);
+  margin: 0;
+  line-height: 1.3;
+}
+
+.mm-map-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 6px;
+}
+
+.mm-map-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+}
+
+/* --------------------------------------------------------------------------
+   2. Editor Page Layout & Canvas Workspace
+   -------------------------------------------------------------------------- */
+.mm-editor-container {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 140px);
+  min-height: 640px;
+  background: var(--bg-900);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  position: relative;
+  box-shadow: var(--card-shadow);
+}
+
+.mm-editor-container.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  height: 100vh;
+  border-radius: 0;
+  border: none;
+}
+
+/* Editor Header Bar */
+.mm-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: var(--bg-950);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 12px;
+  z-index: 20;
+}
+
+.mm-editor-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.mm-editor-title-input {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-1);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 8px;
+  outline: none;
+  font-family: inherit;
+  transition: all var(--hover-transition);
+  max-width: 320px;
+}
+
+.mm-editor-title-input:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.mm-editor-title-input:focus {
+  border-color: var(--hover-primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px rgba(255, 106, 0, 0.2);
+}
+
+.mm-color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mm-swatch-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform var(--hover-transition), box-shadow var(--hover-transition);
+  border: 2px solid transparent;
+}
+
+.mm-swatch-dot:hover {
+  transform: scale(1.18);
+}
+
+.mm-swatch-dot.active {
+  transform: scale(1.18);
+  border-color: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 106, 0, 0.5);
+}
+
+/* Floating Top Canvas Toolbar */
+.mm-floating-toolbar {
+  position: absolute;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  padding: 6px 12px;
+  box-shadow: 0 10px 30px -4px rgba(0, 0, 0, 0.35);
+  max-width: 95vw;
+  overflow-x: auto;
+}
+
+.mm-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--hover-transition);
+  white-space: nowrap;
+}
+
+.mm-toolbar-btn:hover {
+  color: var(--hover-primary);
+  background: var(--hover-primary-subtle);
+  border-color: var(--hover-primary-border);
+}
+
+.mm-toolbar-btn.active {
+  color: var(--hover-primary);
+  background: rgba(255, 106, 0, 0.16);
+  border-color: var(--hover-primary);
+}
+
+.mm-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* Interactive Canvas Surface with Dotted Grid */
+.mm-canvas-viewport {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  cursor: grab;
+  background-color: var(--bg-950);
+  background-image: radial-gradient(var(--border) 1.5px, transparent 1.5px);
+  background-size: 24px 24px;
+}
+
+.mm-canvas-viewport.is-dragging-canvas {
+  cursor: grabbing;
+}
+
+.mm-canvas-plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6000px;
+  height: 6000px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* SVG Connection Lines */
+.mm-svg-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 2;
+}
+
+.mm-edge-path {
+  fill: none;
+  stroke: var(--flame-1);
+  stroke-width: 2.2px;
+  stroke-linecap: round;
+  transition: stroke 0.2s ease;
+}
+
+.mm-edge-path.highlighted {
+  stroke: var(--hover-primary);
+  stroke-width: 3px;
+  filter: drop-shadow(0 0 6px rgba(255, 106, 0, 0.45));
+}
+
+/* Nodes Styling */
+.mm-node {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  cursor: move;
+  display: flex;
+  flex-direction: column;
+  transition: box-shadow var(--hover-transition), border-color var(--hover-transition);
+}
+
+.mm-node-body {
+  position: relative;
+  background: var(--bg-900);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-1);
+  min-width: 120px;
+  font-family: inherit;
+  transition: all var(--hover-transition);
+}
+
+/* Node Shapes */
+.mm-node-body.shape-rounded {
+  border-radius: 12px;
+}
+.mm-node-body.shape-rectangle {
+  border-radius: 4px;
+}
+.mm-node-body.shape-pill {
+  border-radius: 100px;
+  padding: 10px 20px;
+}
+.mm-node-body.shape-diamond {
+  border-radius: 8px;
+  transform: rotate(0deg);
+}
+
+/* Node Types */
+.mm-node.node-root .mm-node-body {
+  border-width: 2px;
+  border-color: var(--flame-1);
+  box-shadow: 0 6px 24px -2px rgba(255, 106, 0, 0.35);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mm-node.node-note .mm-node-body {
+  background: rgba(255, 122, 24, 0.08);
+  border-style: dashed;
+  border-color: rgba(255, 122, 24, 0.45);
+}
+
+.mm-node.node-image .mm-node-body {
+  padding: 8px;
+  flex-direction: column;
+}
+
+/* Selected State */
+.mm-node.is-selected .mm-node-body {
+  border-color: var(--hover-primary);
+  box-shadow: 0 0 0 2px rgba(255, 106, 0, 0.4), 0 8px 24px rgba(255, 106, 0, 0.25);
+}
+
+/* Resize Handles (Corners of selected node) */
+.mm-resize-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--hover-primary);
+  border: 1.5px solid #ffffff;
+  border-radius: 2px;
+  z-index: 10;
+}
+.mm-resize-tl { top: -4px; left: -4px; cursor: nwse-resize; }
+.mm-resize-tr { top: -4px; right: -4px; cursor: nesw-resize; }
+.mm-resize-bl { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.mm-resize-br { bottom: -4px; right: -4px; cursor: nwse-resize; }
+
+/* Quick Add Child Node Button (+) on node edge */
+.mm-add-child-btn {
+  position: absolute;
+  right: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--hover-primary);
+  color: #ffffff;
+  border: 2px solid var(--bg-900);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(255, 106, 0, 0.4);
+  transition: transform var(--hover-transition), background var(--hover-transition);
+  z-index: 12;
+  opacity: 0.85;
+}
+
+.mm-add-child-btn:hover {
+  transform: translateY(-50%) scale(1.22);
+  opacity: 1;
+}
+
+/* Floating Node Formatting Toolbar (Above Selected Node) */
+.mm-node-toolbar {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--bg-950);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+}
+
+.mm-node-toolbar-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-2);
+  border-radius: 6px;
+  padding: 4px 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: all var(--hover-transition);
+}
+
+.mm-node-toolbar-btn:hover {
+  color: var(--hover-primary);
+  background: var(--hover-primary-subtle);
+  border-color: var(--hover-primary-border);
+}
+
+.mm-node-toolbar-btn.active {
+  color: var(--hover-primary);
+  background: rgba(255, 106, 0, 0.16);
+  border-color: var(--hover-primary);
+}
+
+/* Canvas Bottom Controls (Zoom & Minimap) */
+.mm-canvas-controls-left {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--card-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.mm-zoom-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  min-width: 44px;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Minimap */
+.mm-minimap {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  width: 170px;
+  height: 110px;
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  z-index: 20;
+}
+
+.mm-minimap-viewport {
+  position: absolute;
+  border: 1.5px solid var(--hover-primary);
+  background: rgba(255, 106, 0, 0.14);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.mm-minimap-dot {
+  position: absolute;
+  width: 5px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--text-3);
+}
+
+.mm-minimap-dot.is-root {
+  background: var(--hover-primary);
+  width: 8px;
+  height: 5px;
+}
+

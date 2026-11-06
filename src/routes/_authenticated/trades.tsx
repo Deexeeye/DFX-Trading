@@ -1,0 +1,1286 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { z } from "zod";
+import {
+  Pencil,
+  Trash2,
+  Eye,
+  Plus,
+  Receipt,
+  Search,
+  Filter,
+  Calendar,
+  Sparkles,
+  TrendingUp,
+  TrendingDown,
+  CheckCircle2,
+  XCircle,
+  Award,
+  Layers,
+  CheckSquare,
+  Heart,
+  X,
+  ExternalLink,
+  ChevronDown,
+  RotateCcw,
+} from "lucide-react";
+import { DashShell, Modal } from "@/components/dfx/DashShell";
+import { ProGate } from "@/components/dfx/ProGate";
+import { TradeFormModal } from "@/components/dfx/TradeFormModal";
+import { useRemove, useRows, useScopedTrades } from "@/lib/data";
+import {
+  money,
+  outcomeOf,
+  parseLocalDate,
+  getTradePips,
+  type Trade,
+  type Outcome,
+} from "@/lib/trading";
+import {
+  parseTradeSnapshot,
+  type TradeGrade,
+  type TradeChecklistSnapshot,
+} from "@/lib/trade-checklist";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/_authenticated/trades")({
+  validateSearch: z.object({ new: z.boolean().optional() }),
+  head: () => ({
+    meta: [
+      { title: "Trading Journal — DFX" },
+      {
+        name: "description",
+        content: "Institutional trading journal, confluence checklist, and performance.",
+      },
+    ],
+  }),
+  component: TradesPage,
+});
+
+type DateFilterType = "ALL" | "7D" | "14D" | "20D" | "30D" | "CUSTOM";
+type SortKey = "trade_date" | "symbol" | "pnl" | "risk_reward_ratio";
+
+function TradesPage() {
+  const { new: openNew } = Route.useSearch();
+  const { data: trades = [], isLoading } = useScopedTrades();
+  const { data: accounts = [] } = useRows("accounts");
+  const removeTrade = useRemove("trades");
+
+  // Modal states
+  const [editingTrade, setEditingTrade] = useState<Trade | null | undefined>(
+    openNew ? null : undefined,
+  );
+  const [viewingTrade, setViewingTrade] = useState<Trade | null>(null);
+
+  // Filters state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedGrade, setSelectedGrade] = useState("");
+  const [selectedStatus, setSelectedStatus] = useState("");
+  const [selectedPair, setSelectedPair] = useState("");
+  const [dateFilter, setDateFilter] = useState<DateFilterType>("ALL");
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customEndDate, setCustomEndDate] = useState("");
+
+  // Sort state
+  const [sort, setSort] = useState<{ k: SortKey; asc: boolean }>({
+    k: "trade_date",
+    asc: false,
+  });
+
+  // Calculate unique pairs for filter dropdown
+  const uniquePairs = useMemo(() => {
+    const set = new Set<string>();
+    trades.forEach((t) => {
+      if (t.symbol) set.add(t.symbol.toUpperCase());
+    });
+    // Add common pairs if not present
+    ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"].forEach((p) => set.add(p));
+    return Array.from(set).sort();
+  }, [trades]);
+
+  // Derive Grade for a trade
+  const getTradeGrade = (t: Trade): TradeGrade => {
+    const snap = parseTradeSnapshot(t.notes);
+    if (snap?.grade) return snap.grade;
+    if (t.setup?.includes("A+")) return "A+";
+    if (t.setup?.includes("A")) return "A";
+    if (t.setup?.includes("B")) return "B";
+    if (t.setup?.includes("C")) return "C";
+    return "B"; // fallback
+  };
+
+  // Performance Summary Cards Calculations (DYNAMIC from actual user trades)
+  const totalTradesCount = trades.length;
+
+  const wonTradesCount = useMemo(() => {
+    return trades.filter((t) => Number(t.pnl) > 0 || t.outcome === "Win").length;
+  }, [trades]);
+
+  const lossTradesCount = useMemo(() => {
+    return trades.filter((t) => Number(t.pnl) < 0 || t.outcome === "Loss").length;
+  }, [trades]);
+
+  const aPlusTradesCount = useMemo(() => {
+    return trades.filter((t) => getTradeGrade(t) === "A+").length;
+  }, [trades]);
+
+  const winRatePct =
+    totalTradesCount > 0 ? Math.round((wonTradesCount / totalTradesCount) * 100) : 0;
+
+  const lossRatePct =
+    totalTradesCount > 0 ? Math.round((lossTradesCount / totalTradesCount) * 100) : 0;
+
+  // Filtered trades computation
+  const filteredTrades = useMemo(() => {
+    const now = new Date();
+    const q = searchQuery.toLowerCase().trim();
+
+    return trades
+      .filter((t) => {
+        // Search filter: symbol, setup, tradeNo, notes
+        if (!q) return true;
+        const snap = parseTradeSnapshot(t.notes);
+        const tradeNo = snap?.tradeNo?.toLowerCase() ?? "";
+        const sym = t.symbol?.toLowerCase() ?? "";
+        const setup = t.setup?.toLowerCase() ?? "";
+        const notes = (snap?.notes ?? t.notes ?? "").toLowerCase();
+        return sym.includes(q) || setup.includes(q) || tradeNo.includes(q) || notes.includes(q);
+      })
+      .filter((t) => {
+        // Grade filter
+        if (!selectedGrade) return true;
+        return getTradeGrade(t) === selectedGrade;
+      })
+      .filter((t) => {
+        // Status / Outcome filter
+        if (!selectedStatus) return true;
+        const out = t.outcome || outcomeOf(t.pnl);
+        return out.toLowerCase() === selectedStatus.toLowerCase();
+      })
+      .filter((t) => {
+        // Pair filter
+        if (!selectedPair) return true;
+        return t.symbol?.toUpperCase() === selectedPair.toUpperCase();
+      })
+      .filter((t) => {
+        // Date range filter
+        if (dateFilter === "ALL") return true;
+
+        const tradeDate = parseLocalDate(t.trade_date);
+        const diffMs = now.getTime() - tradeDate.getTime();
+        const diffDays = diffMs / (1000 * 60 * 60 * 24);
+
+        if (dateFilter === "7D") return diffDays <= 7.5;
+        if (dateFilter === "14D") return diffDays <= 14.5;
+        if (dateFilter === "20D") return diffDays <= 20.5;
+        if (dateFilter === "30D") return diffDays <= 30.5;
+
+        if (dateFilter === "CUSTOM") {
+          if (customStartDate && t.trade_date < customStartDate) return false;
+          if (customEndDate && t.trade_date > customEndDate) return false;
+          return true;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        const av = a[sort.k] ?? "";
+        const bv = b[sort.k] ?? "";
+        const c =
+          typeof av === "number" || sort.k === "pnl" || sort.k === "risk_reward_ratio"
+            ? Number(av) - Number(bv)
+            : String(av).localeCompare(String(bv));
+        return sort.asc ? c : -c;
+      });
+  }, [
+    trades,
+    searchQuery,
+    selectedGrade,
+    selectedStatus,
+    selectedPair,
+    dateFilter,
+    customStartDate,
+    customEndDate,
+    sort,
+  ]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery) ||
+    Boolean(selectedGrade) ||
+    Boolean(selectedStatus) ||
+    Boolean(selectedPair) ||
+    dateFilter !== "ALL" ||
+    Boolean(customStartDate) ||
+    Boolean(customEndDate);
+
+  const resetFilters = () => {
+    setSearchQuery("");
+    setSelectedGrade("");
+    setSelectedStatus("");
+    setSelectedPair("");
+    setDateFilter("ALL");
+    setCustomStartDate("");
+    setCustomEndDate("");
+  };
+
+  const getAccountName = (id: string | null) => accounts.find((a) => a.id === id)?.name ?? "—";
+
+  const toggleSort = (k: SortKey) => {
+    setSort((prev) => ({ k, asc: prev.k === k ? !prev.asc : false }));
+  };
+
+  return (
+    <DashShell
+      title="Trade Journal"
+      subtitle="Track your day, A+ setups, psychology, and performance."
+    >
+      <ProGate featureName="Trading Journal">
+      {/* 4 Performance Summary Cards */}
+      <div className="trade-summary-grid">
+        {/* Card 1: Total Trades */}
+        <div className="trade-stat-card">
+          <div className="trade-stat-icon total">
+            <Receipt size={22} />
+          </div>
+          <div className="trade-stat-content">
+            <span className="trade-stat-label">Total Trades</span>
+            <span className="trade-stat-val">{totalTradesCount}</span>
+            <span className="trade-stat-sub">Logged executions</span>
+          </div>
+        </div>
+
+        {/* Card 2: Won */}
+        <div className="trade-stat-card">
+          <div className="trade-stat-icon won">
+            <TrendingUp size={22} />
+          </div>
+          <div className="trade-stat-content">
+            <span className="trade-stat-label" style={{ color: "var(--win)" }}>
+              Won
+            </span>
+            <span className="trade-stat-val" style={{ color: "var(--win)" }}>
+              {wonTradesCount}
+            </span>
+            <span className="trade-stat-sub">{winRatePct}% Win Rate</span>
+          </div>
+        </div>
+
+        {/* Card 3: Loss */}
+        <div className="trade-stat-card">
+          <div className="trade-stat-icon loss">
+            <TrendingDown size={22} />
+          </div>
+          <div className="trade-stat-content">
+            <span className="trade-stat-label" style={{ color: "var(--loss)" }}>
+              Loss
+            </span>
+            <span className="trade-stat-val" style={{ color: "var(--loss)" }}>
+              {lossTradesCount}
+            </span>
+            <span className="trade-stat-sub">{lossRatePct}% Loss Rate</span>
+          </div>
+        </div>
+
+        {/* Card 4: A+ Trades */}
+        <div className="trade-stat-card" style={{ borderColor: "rgba(255, 122, 24, 0.3)" }}>
+          <div className="trade-stat-icon aplus">
+            <Award size={22} />
+          </div>
+          <div className="trade-stat-content">
+            <span className="trade-stat-label" style={{ color: "var(--flame-1)" }}>
+              A+ Trades
+            </span>
+            <span className="trade-stat-val" style={{ color: "var(--flame-1)" }}>
+              {aPlusTradesCount}
+            </span>
+            <span className="trade-stat-sub">100% Confluence</span>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION D: SEARCH AND FILTERS PANEL */}
+      <div className="trade-filter-panel">
+        <div className="trade-filter-row-top">
+          {/* Search Box */}
+          <div style={{ position: "relative", flex: "1 1 240px", minWidth: 200 }}>
+            <Search
+              size={15}
+              style={{
+                position: "absolute",
+                left: 12,
+                top: "50%",
+                transform: "translateY(-50%)",
+                color: "var(--text-3)",
+                pointerEvents: "none",
+              }}
+            />
+            <input
+              className="dfx-input"
+              style={{ paddingLeft: 34, width: "100%" }}
+              placeholder="Search symbol, setup, trade #, or notes…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+
+          {/* Grade Dropdown */}
+          <select
+            className="dfx-input"
+            style={{ width: "auto", minWidth: 130 }}
+            value={selectedGrade}
+            onChange={(e) => setSelectedGrade(e.target.value)}
+          >
+            <option value="">All Grades</option>
+            <option value="A+">A+ Grade</option>
+            <option value="A">A Grade</option>
+            <option value="B">B Grade</option>
+            <option value="C">C Grade</option>
+          </select>
+
+          {/* Status Dropdown */}
+          <select
+            className="dfx-input"
+            style={{ width: "auto", minWidth: 130 }}
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value)}
+          >
+            <option value="">All Status</option>
+            <option value="Win">Win</option>
+            <option value="Loss">Loss</option>
+            <option value="Breakeven">Breakeven</option>
+            <option value="Open">Open</option>
+          </select>
+
+          {/* Pair Dropdown */}
+          <select
+            className="dfx-input"
+            style={{ width: "auto", minWidth: 130 }}
+            value={selectedPair}
+            onChange={(e) => setSelectedPair(e.target.value)}
+          >
+            <option value="">All Pairs</option>
+            {uniquePairs.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+
+          {/* Reset Filters */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={resetFilters}
+              style={{ display: "flex", alignItems: "center", gap: 4 }}
+            >
+              <RotateCcw size={13} /> Reset
+            </button>
+          )}
+        </div>
+
+        {/* Date Ranges Row with Add Trade Button on the right */}
+        <div className="trade-filter-row-dates">
+          <div className="trade-filter-dates-left">
+            <span className="faint" style={{ fontSize: 12, marginRight: 4 }}>
+              Date Range:
+            </span>
+            <button
+              type="button"
+              className={`date-pill-btn ${dateFilter === "ALL" ? "active" : ""}`}
+              onClick={() => setDateFilter("ALL")}
+            >
+              All Time
+            </button>
+            <button
+              type="button"
+              className={`date-pill-btn ${dateFilter === "7D" ? "active" : ""}`}
+              onClick={() => setDateFilter("7D")}
+            >
+              Last 7 Days
+            </button>
+            <button
+              type="button"
+              className={`date-pill-btn ${dateFilter === "14D" ? "active" : ""}`}
+              onClick={() => setDateFilter("14D")}
+            >
+              Last 14 Days
+            </button>
+            <button
+              type="button"
+              className={`date-pill-btn ${dateFilter === "20D" ? "active" : ""}`}
+              onClick={() => setDateFilter("20D")}
+            >
+              Last 20 Days
+            </button>
+            <button
+              type="button"
+              className={`date-pill-btn ${dateFilter === "30D" ? "active" : ""}`}
+              onClick={() => setDateFilter("30D")}
+            >
+              Last 30 Days
+            </button>
+            <button
+              type="button"
+              className={`date-pill-btn ${dateFilter === "CUSTOM" ? "active" : ""}`}
+              onClick={() => setDateFilter("CUSTOM")}
+            >
+              Custom Range
+            </button>
+
+            {/* Custom Date Pickers when CUSTOM is active */}
+            {dateFilter === "CUSTOM" && (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 6 }}>
+                <input
+                  type="date"
+                  className="dfx-input"
+                  style={{ padding: "4px 8px", fontSize: 12 }}
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                />
+                <span className="faint" style={{ fontSize: 12 }}>
+                  to
+                </span>
+                <input
+                  type="date"
+                  className="dfx-input"
+                  style={{ padding: "4px 8px", fontSize: 12 }}
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Add Trade Button on right side of Date Range card, styled in primary color */}
+          <button
+            type="button"
+            className="trade-add-btn"
+            onClick={() => setEditingTrade(null)}
+          >
+            <Plus size={15} />
+            <span>Add Trade</span>
+          </button>
+        </div>
+      </div>
+
+      {/* SECTION E: TRADE HISTORY TABLE */}
+      <div className="panel" style={{ padding: 0, overflow: "hidden" }}>
+        {isLoading ? (
+          <div style={{ padding: 32, textAlign: "center" }} className="faint">
+            Loading your trading journal…
+          </div>
+        ) : filteredTrades.length === 0 ? (
+          <div className="empty-state" style={{ padding: "48px 24px" }}>
+            <Receipt size={40} style={{ opacity: 0.5, marginBottom: 12 }} />
+            <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
+              {hasActiveFilters ? "No trades match your filters" : "No trades logged yet"}
+            </h3>
+            <p className="faint" style={{ maxWidth: 420, margin: "0 auto 18px", fontSize: 13.5 }}>
+              {hasActiveFilters
+                ? "Try adjusting your search criteria, pair selection, or date range."
+                : "Log your first trade execution to start tracking confluences, psychology, and A+ setups."}
+            </p>
+            {hasActiveFilters ? (
+              <button className="btn btn-ghost btn-sm" onClick={resetFilters}>
+                <RotateCcw size={14} /> Clear All Filters
+              </button>
+            ) : (
+              <button className="btn btn-primary btn-sm" onClick={() => setEditingTrade(null)}>
+                <Plus size={15} /> Log Your First Trade
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="dfx-table-wrap">
+            <table className="dfx-table">
+              <thead>
+                <tr>
+                  <th onClick={() => toggleSort("trade_date")} style={{ cursor: "pointer" }}>
+                    Trade # & Date {sort.k === "trade_date" ? (sort.asc ? "↑" : "↓") : ""}
+                  </th>
+                  <th>Pair / Direction</th>
+                  <th>Session</th>
+                  <th>Grade</th>
+                  <th>Confluences</th>
+                  <th>Psychology</th>
+                  <th onClick={() => toggleSort("pnl")} style={{ cursor: "pointer" }}>
+                    Status &amp; PnL {sort.k === "pnl" ? (sort.asc ? "↑" : "↓") : ""}
+                  </th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredTrades.map((t) => {
+                  const snap = parseTradeSnapshot(t.notes);
+                  const tradeNo = snap?.tradeNo || `TR-${t.id.slice(0, 4).toUpperCase()}`;
+                  const grade = getTradeGrade(t);
+                  const outcome = t.outcome || outcomeOf(t.pnl);
+                  const isBuy = t.direction === "Buy" || t.direction === "Long";
+                  const pnlNum = Number(t.pnl ?? 0);
+
+                  const pnlFormatted = (() => {
+                    const amount = money(Math.abs(pnlNum)).replace(/^[+-]/, "");
+                    return outcome === "Win"
+                      ? `+${amount}`
+                      : outcome === "Loss"
+                        ? `-${amount}`
+                        : amount;
+                  })();
+
+                  const pnlColor =
+                    outcome === "Win"
+                      ? "#22C55E"
+                      : outcome === "Loss"
+                        ? "#EF4444"
+                        : "var(--text-2)";
+
+                  return (
+                    <tr key={t.id}>
+                      {/* Trade # & Date */}
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span
+                            className="chip"
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              background: "rgba(255, 255, 255, 0.06)",
+                              fontFamily: "JetBrains Mono, monospace",
+                            }}
+                          >
+                            {tradeNo}
+                          </span>
+                          <span className="mono" style={{ fontSize: 13, color: "var(--text-2)" }}>
+                            {t.trade_date}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Symbol & Direction Side */}
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontWeight: 700, fontSize: 13.5 }}>{t.symbol}</span>
+                          <span
+                            className={`chip ${isBuy ? "long" : "short"}`}
+                            style={{ fontSize: 10.5, padding: "2px 7px", fontWeight: 700 }}
+                          >
+                            {isBuy ? "BUY" : "SELL"}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Session */}
+                      <td>
+                        <span className="faint" style={{ fontSize: 13 }}>
+                          {t.session || snap?.session || "—"}
+                        </span>
+                      </td>
+
+                      {/* Grade Badge */}
+                      <td>
+                        <span
+                          className={`grade-badge ${
+                            grade === "A+"
+                              ? "a-plus"
+                              : grade === "A"
+                                ? "a"
+                                : grade === "B"
+                                  ? "b"
+                                  : "c"
+                          }`}
+                        >
+                          {grade}
+                        </span>
+                      </td>
+
+                      {/* Confluences */}
+                      <td>
+                        {snap ? (
+                          (() => {
+                            const confScore = Math.max(
+                              0,
+                              Math.min(5, Number(snap.checkedCount ?? 0)),
+                            );
+                            return (
+                              <div className="confluence-rating">
+                                <div
+                                  className="confluence-dots"
+                                  aria-label={`Confluences: ${confScore} of 5`}
+                                >
+                                  {[0, 1, 2, 3, 4].map((i) => (
+                                    <span
+                                      key={i}
+                                      className={`confluence-dot ${
+                                        i < confScore ? "filled" : "unfilled"
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                                <span className="confluence-score-text">
+                                  {confScore}/5 matched
+                                </span>
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          <span className="faint">—</span>
+                        )}
+                      </td>
+
+                      {/* Psychology */}
+                      <td>
+                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", maxWidth: 160 }}>
+                          {snap?.psychology && snap.psychology.length > 0 ? (
+                            snap.psychology.slice(0, 2).map((em) => (
+                              <span
+                                key={em}
+                                className="chip"
+                                style={{
+                                  fontSize: 10.5,
+                                  padding: "2px 6px",
+                                  background: "rgba(255, 255, 255, 0.05)",
+                                }}
+                              >
+                                {em}
+                              </span>
+                            ))
+                          ) : t.emotions ? (
+                            <span className="chip" style={{ fontSize: 10.5, padding: "2px 6px" }}>
+                              {t.emotions.split(",")[0]}
+                            </span>
+                          ) : (
+                            <span className="faint">—</span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Status & PnL */}
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span
+                            className={`chip ${
+                              outcome === "Win"
+                                ? "win"
+                                : outcome === "Loss"
+                                  ? "loss"
+                                  : outcome === "Breakeven"
+                                    ? "be"
+                                    : "tag"
+                            }`}
+                          >
+                            {outcome}
+                          </span>
+                          <span
+                            className="mono"
+                            style={{
+                              fontWeight: 700,
+                              color: pnlColor,
+                              fontSize: 13,
+                            }}
+                          >
+                            {pnlFormatted}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Actions */}
+                      <td style={{ textAlign: "right" }}>
+                        <div style={{ display: "inline-flex", gap: 4 }}>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => setViewingTrade(t)}
+                            title="View Trade Details"
+                            aria-label={`View trade ${t.symbol}`}
+                          >
+                            <Eye size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => setEditingTrade(t)}
+                            title="Edit Trade"
+                            aria-label={`Edit trade ${t.symbol}`}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  "Are you sure you want to delete this trade permanently?",
+                                )
+                              ) {
+                                removeTrade.mutate(t.id);
+                              }
+                            }}
+                            title="Delete Trade"
+                            aria-label={`Delete trade ${t.symbol}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      </ProGate>
+
+      {/* ADD / EDIT TRADE MODAL */}
+      {editingTrade !== undefined && (
+        <TradeFormModal
+          trade={editingTrade}
+          totalExistingTrades={trades.length}
+          onClose={() => setEditingTrade(undefined)}
+        />
+      )}
+
+      {/* VIEW TRADE DETAILS MODAL */}
+      {viewingTrade && (
+        <TradeViewModal
+          trade={viewingTrade}
+          onClose={() => setViewingTrade(null)}
+          onEdit={() => {
+            const current = viewingTrade;
+            setViewingTrade(null);
+            setEditingTrade(current);
+          }}
+        />
+      )}
+    </DashShell>
+  );
+}
+
+// Full-featured Detailed Trade Details Viewer Modal (Organized into clear sections)
+function TradeViewModal({
+  trade,
+  onClose,
+  onEdit,
+}: {
+  trade: Trade;
+  onClose: () => void;
+  onEdit: () => void;
+}) {
+  const [signedBefore, setSignedBefore] = useState<string | null>(null);
+  const [signedAfter, setSignedAfter] = useState<string | null>(null);
+  const { data: accounts = [] } = useRows("accounts");
+  const removeTrade = useRemove("trades");
+
+  const snap: TradeChecklistSnapshot | null = useMemo(
+    () => parseTradeSnapshot(trade.notes),
+    [trade.notes],
+  );
+
+  const tradeNo = snap?.tradeNo || `TR-${trade.id.slice(0, 4).toUpperCase()}`;
+  const grade = snap?.grade || (trade.setup?.includes("A+") ? "A+" : "A");
+  const pnlNum = Number(trade.pnl ?? 0);
+  const isBuy = trade.direction === "Buy" || trade.direction === "Long";
+  const outcome = trade.outcome || outcomeOf(trade.pnl);
+  const { slPips, tpPips } = getTradePips(trade);
+  const accountName = accounts.find((a) => a.id === trade.account_id)?.name;
+
+  const pnlFormatted = (() => {
+    const amount = money(Math.abs(pnlNum)).replace(/^[+-]/, "");
+    return outcome === "Win" ? `+${amount}` : outcome === "Loss" ? `-${amount}` : amount;
+  })();
+
+  const pnlColor = outcome === "Win" ? "#22C55E" : outcome === "Loss" ? "#EF4444" : "var(--text-2)";
+
+  useEffect(() => {
+    const resolveUrl = (raw: string | null, setter: (v: string | null) => void) => {
+      if (!raw) return;
+      if (raw.startsWith("http") || raw.startsWith("data:")) {
+        setter(raw);
+      } else {
+        supabase.storage
+          .from("trade-screenshots")
+          .createSignedUrl(raw, 3600)
+          .then(({ data }) => setter(data?.signedUrl ?? null));
+      }
+    };
+    const rawBefore = snap?.screenshotBefore ?? trade.screenshot_url ?? null;
+    const rawAfter = snap?.screenshotAfter ?? null;
+    resolveUrl(rawBefore, setSignedBefore);
+    resolveUrl(rawAfter, setSignedAfter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trade.notes, trade.screenshot_url]);
+
+  return (
+    <div
+      className="modal-back"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="modal" style={{ maxWidth: 780 }}>
+        {/* Header */}
+        <div className="modal-head">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span
+              className="chip"
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                background: "rgba(255, 122, 24, 0.15)",
+                color: "var(--flame-1)",
+              }}
+            >
+              {tradeNo}
+            </span>
+            <h3 style={{ fontSize: 18, fontWeight: 700 }}>
+              {trade.symbol} · {isBuy ? "BUY (Long)" : "SELL (Short)"}
+            </h3>
+            <span
+              className={`grade-badge ${
+                grade === "A+" ? "a-plus" : grade === "A" ? "a" : grade === "B" ? "b" : "c"
+              }`}
+            >
+              {grade} GRADE
+            </span>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close dialog">
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Content Body */}
+        <div
+          style={{
+            maxHeight: "74vh",
+            overflowY: "auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: 16,
+            paddingRight: 4,
+          }}
+        >
+          {/* SECTION 1: TRADE OVERVIEW */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))",
+              gap: 10,
+              padding: "14px 16px",
+              background: "rgba(255, 255, 255, 0.03)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius-sm)",
+            }}
+          >
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                Date
+              </div>
+              <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                {trade.trade_date}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                Session
+              </div>
+              <div style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                {trade.session || snap?.session || "—"}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                Outcome
+              </div>
+              <div style={{ marginTop: 2 }}>
+                <span
+                  className={`chip ${
+                    outcome === "Win"
+                      ? "win"
+                      : outcome === "Loss"
+                        ? "loss"
+                        : outcome === "Breakeven"
+                          ? "be"
+                          : "tag"
+                  }`}
+                  style={{ fontSize: 11 }}
+                >
+                  {outcome}
+                </span>
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                PnL ($)
+              </div>
+              <div
+                className="mono"
+                style={{ fontSize: 14, fontWeight: 700, marginTop: 2, color: pnlColor }}
+              >
+                {pnlFormatted}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                SL Pips
+              </div>
+              <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                {slPips != null ? `${slPips} pips` : "—"}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                TP Pips
+              </div>
+              <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                {tpPips != null ? `${tpPips} pips` : "—"}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                Risk : Reward
+              </div>
+              <div
+                className="mono"
+                style={{ fontSize: 13, marginTop: 2, color: "var(--flame-1)", fontWeight: 700 }}
+              >
+                {trade.risk_reward_ratio ? `1:${Number(trade.risk_reward_ratio).toFixed(2)}` : "—"}
+              </div>
+            </div>
+          </div>
+
+          {/* SECTION 2: EXECUTION DETAILS */}
+          <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+                marginBottom: 10,
+                color: "var(--flame-1)",
+              }}
+            >
+              Execution Details
+            </div>
+            <div className="form-grid" style={{ gap: 12 }}>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Entry Price
+                </div>
+                <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {trade.entry_price ?? "—"}
+                </div>
+              </div>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Exit Price
+                </div>
+                <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {trade.exit_price ?? "—"}
+                </div>
+              </div>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Position Size
+                </div>
+                <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {trade.quantity ? `${trade.quantity} Lots` : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Risk Amount / %
+                </div>
+                <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {snap?.riskPercent
+                    ? `${snap.riskPercent}%`
+                    : trade.risk_amount
+                      ? `$${trade.risk_amount}`
+                      : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Stop Loss Price
+                </div>
+                <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {trade.stop_loss ? `${trade.stop_loss}` : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Take Profit Price
+                </div>
+                <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {trade.take_profit ? `${trade.take_profit}` : "—"}
+                </div>
+              </div>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Linked Account
+                </div>
+                <div style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {accountName || "No account linked"}
+                </div>
+              </div>
+              <div>
+                <div className="faint" style={{ fontSize: 11, textTransform: "uppercase" }}>
+                  Setup Name
+                </div>
+                <div style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                  {trade.setup || "Standard Setup"}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* SECTION 3: CONFLUENCE CHECKLIST SNAPSHOT */}
+          {snap?.checklistItems && (
+            <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: 10,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontWeight: 700,
+                    fontSize: 12.5,
+                  }}
+                >
+                  <CheckSquare size={15} className="flame-icon" />
+                  <span>Confluence Checklist ({snap.checklistName || "Checklist"})</span>
+                </div>
+                <span
+                  className="chip"
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: snap.checkedCount === 5 ? "var(--win)" : "var(--flame-1)",
+                  }}
+                >
+                  {snap.checkedCount}/{snap.totalRules} Confirmed
+                </span>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {snap.checklistItems.map((item, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      fontSize: 12.5,
+                      color: item.checked ? "var(--text-1)" : "var(--text-3)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 18,
+                        height: 18,
+                        borderRadius: "50%",
+                        background: item.checked ? "var(--flame-1)" : "rgba(255,255,255,0.06)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.checked && <CheckCircle2 size={13} color="#fff" />}
+                    </div>
+                    <span>{item.text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 4: PSYCHOLOGY BEFORE ENTRY */}
+          {snap?.psychology && snap.psychology.length > 0 && (
+            <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
+              <div
+                className="faint"
+                style={{
+                  fontSize: 11,
+                  textTransform: "uppercase",
+                  marginBottom: 8,
+                  fontWeight: 700,
+                }}
+              >
+                Psychology Before Entry
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {snap.psychology.map((em) => (
+                  <span
+                    key={em}
+                    className="chip"
+                    style={{
+                      background: "rgba(255, 122, 24, 0.12)",
+                      color: "var(--flame-1)",
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {em}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 5: TRADE NOTES & REVIEW */}
+          {(snap?.notes || (trade.notes && !trade.notes.startsWith("{"))) && (
+            <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
+              <div
+                className="faint"
+                style={{
+                  fontSize: 11,
+                  textTransform: "uppercase",
+                  marginBottom: 6,
+                  fontWeight: 700,
+                }}
+              >
+                Trade Notes &amp; Observations
+              </div>
+              <p
+                style={{
+                  fontSize: 13,
+                  color: "var(--text-2)",
+                  whiteSpace: "pre-wrap",
+                  lineHeight: 1.6,
+                }}
+              >
+                {snap?.notes || trade.notes}
+              </p>
+            </div>
+          )}
+
+          {/* SECTION 6: BEFORE & AFTER PROOF SCREENSHOTS */}
+          {(signedBefore || signedAfter) && (
+            <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
+              <div
+                className="faint"
+                style={{
+                  fontSize: 11,
+                  textTransform: "uppercase",
+                  marginBottom: 10,
+                  fontWeight: 700,
+                }}
+              >
+                Trade Execution Evidence
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: signedBefore && signedAfter ? "1fr 1fr" : "1fr",
+                  gap: 12,
+                }}
+              >
+                {signedBefore && (
+                  <div>
+                    <div
+                      className="faint"
+                      style={{
+                        fontSize: 11,
+                        textTransform: "uppercase",
+                        marginBottom: 6,
+                        letterSpacing: 0.5,
+                      }}
+                    >
+                      Before Trade Screenshot
+                    </div>
+                    <a href={signedBefore} target="_blank" rel="noopener noreferrer">
+                      <img
+                        src={signedBefore}
+                        alt="Before Trade Chart"
+                        style={{
+                          width: "100%",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--border)",
+                          maxHeight: 240,
+                          objectFit: "cover",
+                        }}
+                      />
+                    </a>
+                  </div>
+                )}
+                {signedAfter && (
+                  <div>
+                    <div
+                      className="faint"
+                      style={{
+                        fontSize: 11,
+                        textTransform: "uppercase",
+                        marginBottom: 6,
+                        letterSpacing: 0.5,
+                        color: "var(--win)",
+                      }}
+                    >
+                      After Trade Screenshot
+                    </div>
+                    <a href={signedAfter} target="_blank" rel="noopener noreferrer">
+                      <img
+                        src={signedAfter}
+                        alt="After Trade Chart"
+                        style={{
+                          width: "100%",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid rgba(52, 211, 153, 0.35)",
+                          maxHeight: 240,
+                          objectFit: "cover",
+                        }}
+                      />
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div
+          className="modal-foot"
+          style={{
+            marginTop: 14,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => {
+              if (window.confirm("Are you sure you want to delete this trade permanently?")) {
+                removeTrade.mutate(trade.id);
+                onClose();
+              }
+            }}
+          >
+            <Trash2 size={14} /> Delete Trade
+          </button>
+
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+              Close
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onEdit}>
+              <Pencil size={14} /> Edit Trade
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

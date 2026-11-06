@@ -1,0 +1,534 @@
+/* ==========================================================================
+   DFX Trading — Professional Forex Economic Calendar (Screenshot 1 Recreation)
+   ========================================================================== */
+
+.dfx-cal-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+/* 1. Header & Live Synchronization Bar */
+.dfx-cal-header-wrap {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 4px;
+}
+
+.dfx-cal-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dfx-cal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dfx-cal-title {
+  font-size: clamp(24px, 3.2vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+  margin: 0;
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+}
+
+.dfx-cal-session-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--flame-1);
+  background: rgba(255, 122, 24, 0.12);
+  border: 1px solid rgba(255, 122, 24, 0.28);
+  padding: 4px 11px;
+  border-radius: 100px;
+}
+
+.dfx-cal-desc {
+  font-size: 13.5px;
+  color: var(--text-2);
+  margin: 0;
+}
+
+.dfx-cal-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dfx-cal-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+
+.dfx-cal-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16A34A;
+  box-shadow: 0 0 8px #16A34A;
+  animation: livePulse 2s infinite ease-in-out;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.15); }
+}
+
+/* 2. Event Risk Dashboard & Filters Panel */
+.dfx-cal-dashboard-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dfx-cal-filters-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+}
+
+.dfx-cal-horizon-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 10px;
+  overflow-x: auto;
+}
+
+.dfx-cal-tab-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all var(--hover-transition);
+  white-space: nowrap;
+}
+
+.dfx-cal-tab-btn:hover {
+  color: var(--hover-primary);
+  background: var(--hover-primary-subtle);
+}
+
+.dfx-cal-tab-btn.active {
+  color: #ffffff;
+  background: var(--grad-flame);
+  box-shadow: 0 2px 8px rgba(255, 106, 0, 0.35);
+}
+
+.dfx-cal-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 240px;
+}
+
+.dfx-cal-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-1);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color var(--hover-transition);
+}
+
+.dfx-cal-search-input:focus {
+  border-color: var(--hover-primary);
+  box-shadow: 0 0 0 2px rgba(255, 106, 0, 0.15);
+}
+
+.dfx-cal-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/* Secondary Filter Bar: Currencies, Impacts, Timezone */
+.dfx-cal-filters-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.dfx-cal-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dfx-cal-filter-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+  margin-right: 4px;
+}
+
+.dfx-cal-cur-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dfx-cal-cur-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--hover-transition);
+}
+
+.dfx-cal-cur-btn:hover {
+  color: var(--hover-primary);
+  border-color: var(--hover-primary-border);
+  background: var(--hover-primary-subtle);
+}
+
+.dfx-cal-cur-btn.active {
+  color: var(--hover-primary);
+  border-color: var(--hover-primary);
+  background: rgba(255, 106, 0, 0.14);
+  font-weight: 700;
+}
+
+.dfx-cal-impact-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dfx-cal-impact-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--hover-transition);
+}
+
+.dfx-cal-impact-btn:hover {
+  border-color: var(--hover-primary-border);
+  color: var(--text-1);
+}
+
+.dfx-cal-impact-btn.active {
+  border-color: var(--hover-primary);
+  color: var(--text-1);
+  background: rgba(255, 106, 0, 0.12);
+}
+
+.dfx-cal-dot-high { width: 8px; height: 8px; border-radius: 50%; background: #EF4444; }
+.dfx-cal-dot-med  { width: 8px; height: 8px; border-radius: 50%; background: #F59E0B; }
+.dfx-cal-dot-low  { width: 8px; height: 8px; border-radius: 50%; background: #16A34A; }
+
+.dfx-cal-tz-select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+/* 3. Economic Calendar Table */
+.dfx-cal-table-card {
+  background: var(--bg-900);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+.dfx-cal-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dfx-cal-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dfx-cal-table th {
+  padding: 14px 16px;
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+
+.dfx-cal-table th.sortable {
+  cursor: pointer;
+  transition: color var(--hover-transition);
+}
+
+.dfx-cal-table th.sortable:hover {
+  color: var(--hover-primary);
+}
+
+.dfx-cal-row {
+  border-bottom: 1px solid var(--border);
+  transition: background var(--hover-transition);
+  cursor: pointer;
+}
+
+.dfx-cal-row:hover {
+  background: var(--hover-primary-subtle);
+}
+
+.dfx-cal-row.expanded {
+  background: rgba(255, 106, 0, 0.06);
+}
+
+.dfx-cal-table td {
+  padding: 13px 16px;
+  color: var(--text-1);
+  vertical-align: middle;
+}
+
+/* Specific Columns */
+.dfx-cal-time-cell {
+  font-family: var(--font-mono, monospace);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.dfx-cal-countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.dfx-cal-countdown-pill.live {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: #EF4444;
+  color: #EF4444;
+  animation: livePulse 1.8s infinite;
+}
+
+.dfx-cal-countdown-pill.completed {
+  opacity: 0.65;
+  background: transparent;
+  border-color: transparent;
+}
+
+.dfx-cal-currency-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  font-family: var(--font-mono, monospace);
+}
+
+.dfx-cal-flag {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.dfx-cal-event-cell {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dfx-cal-impact-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+}
+
+.dfx-cal-impact-badge.high {
+  background: rgba(239, 68, 68, 0.14);
+  color: #EF4444;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.dfx-cal-impact-badge.medium {
+  background: rgba(245, 158, 11, 0.14);
+  color: #F59E0B;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.dfx-cal-impact-badge.low {
+  background: rgba(22, 163, 74, 0.14);
+  color: #16A34A;
+  border: 1px solid rgba(22, 163, 74, 0.35);
+}
+
+.dfx-cal-num-cell {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dfx-cal-actual-cell {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.dfx-cal-actual-cell.pos {
+  color: #16A34A;
+  background: rgba(22, 163, 74, 0.12);
+}
+
+.dfx-cal-actual-cell.neg {
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+/* 4. Expandable Details Drawer inside row */
+.dfx-cal-details-row {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 20px;
+}
+
+.dfx-cal-details-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 20px;
+}
+
+@media (max-width: 800px) {
+  .dfx-cal-details-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dfx-cal-details-box h5 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-1);
+  margin-bottom: 6px;
+}
+
+.dfx-cal-details-box p {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+  margin: 0 0 10px 0;
+}
+
+/* Sentiment Bar (Myfxbook-style) */
+.dfx-cal-sentiment-card {
+  background: var(--bg-900);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.dfx-cal-sentiment-bar-wrap {
+  width: 100%;
+  height: 10px;
+  border-radius: 100px;
+  background: #EF4444;
+  display: flex;
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.dfx-cal-sentiment-bar-long {
+  background: #16A34A;
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.dfx-cal-sentiment-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+}
+
