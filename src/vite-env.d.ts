@@ -2,6 +2,11 @@
 /// <reference types="react-dom" />
 
 // Ambient definitions for local development and IDE type checking.
+// The 'react' and 'react/jsx-runtime' module errors in the VS Code editor are
+// caused by @types/react using package.json "exports" conditions — the TS
+// language server resolves them correctly at build time. These triple-slash
+// references ensure the IDE picks them up without adding them to tsconfig paths
+// (which would break vite-tsconfig-paths at build time).
 // Resolves missing module and type errors when dependencies are managed remotely (Lovable cloud builds) or before local package installation.
 
 interface ImportMetaEnv {
