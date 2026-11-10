@@ -1,9 +1,6 @@
 /* ==========================================================================
-   DFX Trading — Professional Forex Economic Calendar (RyzeLog Architecture)
-   Brand Palette:
-   - Primary Active Gradient: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%)
-   - Alt Active Gradient:     linear-gradient(135deg, #702BFF 0%, #159BFF 100%)
-   - Base Dark Gradient:      linear-gradient(135deg, #080D1B 0%, #101A32 50%, #17234F 100%)
+   DFX Trading — Professional Forex Economic Calendar
+   Uses DFX design system CSS variables from src/styles.css
    ========================================================================== */
 
 .dfx-cal-page {
@@ -55,7 +52,7 @@
   gap: 6px;
   font-size: 11.5px;
   font-weight: 700;
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
   background: rgba(0, 198, 255, 0.1);
   border: 1px solid rgba(0, 198, 255, 0.28);
   padding: 4px 10px;
@@ -84,16 +81,16 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: rgba(15, 23, 42, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--card-bg, rgba(10, 14, 23, 0.72));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 6px 14px;
-  border-radius: 10px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(12px);
+  border-radius: var(--radius-sm, 10px);
+  box-shadow: var(--card-shadow, 0 4px 16px rgba(0, 0, 0, 0.35));
+  backdrop-filter: var(--card-blur, blur(12px));
 }
 
 .dfx-cal-clock-icon {
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
 }
 
 .dfx-cal-clock-time {
@@ -101,14 +98,14 @@
   font-size: 13.5px;
   font-weight: 800;
   letter-spacing: 0.05em;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
 }
 
 .dfx-cal-clock-tz {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #7F00FF;
+  color: var(--tech-1, #7F00FF);
   background: rgba(127, 0, 255, 0.15);
   padding: 2px 6px;
   border-radius: 4px;
@@ -122,10 +119,10 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--text-2, #9AA6B8);
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--card-bg, rgba(10, 14, 23, 0.72));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 6px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm, 10px);
 }
 
 .dfx-cal-pulse-dot {
@@ -138,7 +135,7 @@
 }
 
 .dfx-cal-pulse-dot.syncing {
-  background: #00C6FF;
+  background: var(--tech-2, #00C6FF);
   box-shadow: 0 0 10px rgba(0, 198, 255, 0.9);
 }
 
@@ -154,25 +151,26 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: var(--radius-sm, 10px);
+  background: var(--card-bg, rgba(10, 14, 23, 0.72));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   color: var(--text-2, #9AA6B8);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: var(--hover-transition, all 0.2s cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 .dfx-cal-btn-icon:hover:not(:disabled) {
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
   border-color: rgba(0, 198, 255, 0.4);
   background: rgba(0, 198, 255, 0.08);
   transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(0, 198, 255, 0.2);
 }
 
 .dfx-cal-btn-icon.active {
   background: linear-gradient(135deg, rgba(127, 0, 255, 0.25), rgba(0, 198, 255, 0.25));
   border-color: rgba(0, 198, 255, 0.5);
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
   box-shadow: 0 0 12px rgba(0, 198, 255, 0.3);
 }
 
@@ -182,7 +180,7 @@
 }
 
 /* ==========================================================================
-   2. LARGE CALENDAR HEADING & LIVE SESSION BANNER (RyzeLog Style)
+   2. LARGE CALENDAR HEADING & LIVE SESSION BANNER
    ========================================================================== */
 .dfx-cal-session-banner {
   display: flex;
@@ -190,16 +188,17 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 20px;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.85) 0%, rgba(23, 35, 79, 0.5) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: var(--radius-lg, 18px);
+  background: var(--card-bg, rgba(10, 14, 23, 0.72));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--radius-lg, 24px);
   padding: 20px 24px;
-  box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(20px);
+  box-shadow: var(--card-shadow, 0 12px 32px -4px rgba(0, 0, 0, 0.4)), var(--card-shine, inset 0 1px 0 rgba(255, 255, 255, 0.08));
+  backdrop-filter: var(--card-blur, blur(20px));
   position: relative;
   overflow: hidden;
 }
 
+/* Flame gradient top bar accent — matches DFX dashboard cards */
 .dfx-cal-session-banner::before {
   content: "";
   position: absolute;
@@ -207,13 +206,27 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, #7F00FF 0%, #00C6FF 100%);
+  background: var(--grad-flame, linear-gradient(135deg, #FF7A18, #FF3D00, #FF006E));
+}
+
+/* Subtle ambient glow behind the banner */
+.dfx-cal-session-banner::after {
+  content: "";
+  position: absolute;
+  top: -40px;
+  left: 10%;
+  width: 40%;
+  height: 120px;
+  background: radial-gradient(ellipse at center, rgba(255, 61, 0, 0.08) 0%, transparent 70%);
+  pointer-events: none;
 }
 
 .dfx-cal-session-banner-left {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  position: relative;
+  z-index: 1;
 }
 
 .dfx-cal-session-tag {
@@ -223,7 +236,7 @@
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #00C6FF;
+  color: var(--accent-orange, #FF6A00);
   text-transform: uppercase;
 }
 
@@ -236,7 +249,7 @@
   font-size: clamp(20px, 2.4vw, 26px);
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
   margin: 0;
   font-family: var(--font-display, "Space Grotesk", sans-serif);
 }
@@ -254,7 +267,7 @@
 }
 
 .dfx-cal-status-value {
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
   font-weight: 700;
 }
 
@@ -264,6 +277,8 @@
   align-items: center;
   gap: 14px;
   flex-wrap: wrap;
+  position: relative;
+  z-index: 1;
 }
 
 .dfx-cal-banner-stat {
@@ -271,9 +286,9 @@
   flex-direction: column;
   gap: 3px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius-md, 14px);
 }
 
 .dfx-cal-banner-stat-label {
@@ -290,12 +305,12 @@
   gap: 6px;
   font-size: 18px;
   font-weight: 800;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
   font-family: var(--font-display, "Space Grotesk", sans-serif);
 }
 
 .dfx-cal-banner-stat.high-impact .dfx-cal-banner-stat-value {
-  color: #EF4444;
+  color: var(--destructive, #ef4444);
 }
 
 .dfx-cal-banner-stat.next-major {
@@ -313,7 +328,7 @@
 .dfx-cal-banner-next-title {
   font-size: 12.5px;
   font-weight: 700;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
   max-width: 170px;
   white-space: nowrap;
   overflow: hidden;
@@ -324,7 +339,7 @@
   font-size: 11.5px;
   font-weight: 800;
   font-family: var(--font-mono, monospace);
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
   background: rgba(0, 198, 255, 0.14);
   padding: 2px 7px;
   border-radius: 6px;
@@ -337,12 +352,12 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: var(--radius-lg, 18px);
+  background: var(--card-bg, rgba(10, 14, 23, 0.72));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--radius-lg, 24px);
   padding: 16px 20px;
-  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(20px);
+  box-shadow: var(--card-shadow, 0 12px 32px -4px rgba(0, 0, 0, 0.4)), var(--card-shine, inset 0 1px 0 rgba(255, 255, 255, 0.08));
+  backdrop-filter: var(--card-blur, blur(20px));
 }
 
 /* Tabs & Search Row */
@@ -352,7 +367,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding-bottom: 14px;
 }
 
@@ -363,7 +378,7 @@
   background: rgba(10, 14, 23, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.07);
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--radius-md, 14px);
   overflow-x: auto;
 }
 
@@ -377,20 +392,20 @@
   font-size: 12.5px;
   font-weight: 600;
   padding: 7px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm, 10px);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--hover-transition, all 0.2s cubic-bezier(0.16, 1, 0.3, 1));
   white-space: nowrap;
 }
 
 .dfx-cal-tab-btn:hover:not(.active) {
-  color: #F3F5F9;
+  color: var(--text-1, #F3F5F9);
   background: rgba(255, 255, 255, 0.05);
 }
 
 .dfx-cal-tab-btn.active {
   color: #FFFFFF;
-  background: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%);
+  background: var(--grad-tech, linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%));
   font-weight: 700;
   box-shadow: 0 4px 16px rgba(127, 0, 255, 0.4);
 }
@@ -414,15 +429,15 @@
   align-items: center;
   gap: 8px;
   background: rgba(10, 14, 23, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 6px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm, 10px);
   min-width: 260px;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .dfx-cal-search-wrap:focus-within {
-  border-color: #00C6FF;
+  border-color: var(--tech-2, #00C6FF);
   box-shadow: 0 0 12px rgba(0, 198, 255, 0.2);
 }
 
@@ -435,7 +450,7 @@
   border: none;
   outline: none;
   font-size: 12.5px;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
   width: 100%;
 }
 
@@ -456,7 +471,7 @@
 }
 
 .dfx-cal-search-clear:hover {
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
 }
 
 /* Currency & Secondary Filters */
@@ -502,23 +517,24 @@
   align-items: center;
   gap: 5px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 5px 11px;
   border-radius: 8px;
   color: var(--text-2, #9AA6B8);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--hover-transition, all 0.2s cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 .dfx-cal-cur-btn:hover:not(.active) {
   background: rgba(255, 255, 255, 0.08);
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 .dfx-cal-cur-btn.active {
-  background: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%);
+  background: var(--grad-tech, linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%));
   border-color: rgba(0, 198, 255, 0.6);
   color: #FFFFFF;
   box-shadow: 0 4px 14px rgba(127, 0, 255, 0.35);
@@ -541,14 +557,14 @@
   align-items: center;
   gap: 6px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 5px 12px;
   border-radius: 8px;
   color: var(--text-2, #9AA6B8);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--hover-transition, all 0.2s cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 .dfx-cal-impact-dot {
@@ -558,12 +574,12 @@
 }
 
 .dfx-cal-impact-dot.high {
-  background: #EF4444;
+  background: var(--destructive, #EF4444);
   box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
 }
 
 .dfx-cal-impact-dot.medium {
-  background: #F59E0B;
+  background: var(--warning, #F59E0B);
   box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
 }
 
@@ -574,14 +590,15 @@
 
 .dfx-cal-impact-btn:hover:not(.active) {
   background: rgba(255, 255, 255, 0.08);
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 .dfx-cal-impact-btn.active {
-  background: linear-gradient(135deg, #702BFF 0%, #159BFF 100%);
-  border-color: rgba(21, 155, 255, 0.6);
+  background: var(--grad-tech, linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%));
+  border-color: rgba(0, 198, 255, 0.6);
   color: #FFFFFF;
-  box-shadow: 0 4px 14px rgba(112, 43, 255, 0.35);
+  box-shadow: 0 4px 14px rgba(127, 0, 255, 0.35);
 }
 
 /* Timezone Selector */
@@ -600,8 +617,8 @@
 .dfx-cal-tz-select {
   appearance: none;
   background: rgba(10, 14, 23, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #F3F5F9;
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
+  color: var(--text-1, #F3F5F9);
   font-size: 12px;
   font-weight: 600;
   padding: 6px 28px 6px 12px;
@@ -612,12 +629,13 @@
 }
 
 .dfx-cal-tz-select:focus {
-  border-color: #00C6FF;
+  border-color: var(--tech-2, #00C6FF);
+  box-shadow: 0 0 8px rgba(0, 198, 255, 0.2);
 }
 
 .dfx-cal-tz-select option {
-  background: #0F172A;
-  color: #F3F5F9;
+  background: var(--bg-900, #0F172A);
+  color: var(--text-1, #F3F5F9);
 }
 
 .dfx-cal-select-arrow {
@@ -628,14 +646,14 @@
 }
 
 /* ==========================================================================
-   4. FULL-WIDTH ECONOMIC EVENTS TABLE (RyzeLog Standard 9-Column Architecture)
+   4. FULL-WIDTH ECONOMIC EVENTS TABLE
    ========================================================================== */
 .dfx-cal-table-card {
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: var(--radius-lg, 18px);
-  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(20px);
+  background: var(--card-bg, rgba(10, 14, 23, 0.72));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--radius-lg, 24px);
+  box-shadow: var(--card-shadow, 0 12px 32px -4px rgba(0, 0, 0, 0.4)), var(--card-shine, inset 0 1px 0 rgba(255, 255, 255, 0.08));
+  backdrop-filter: var(--card-blur, blur(20px));
   overflow: hidden;
 }
 
@@ -655,7 +673,7 @@
 /* Table Header */
 .dfx-cal-table thead tr {
   background: rgba(10, 14, 23, 0.85);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
 }
 
 .dfx-cal-table th {
@@ -675,7 +693,7 @@
 }
 
 .dfx-cal-table th.sortable:hover {
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
 }
 
 .th-flex {
@@ -696,17 +714,17 @@
 
 /* Table Body Rows */
 .dfx-cal-table-row {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
   transition: background 0.15s ease, border-left 0.15s ease;
   cursor: pointer;
 }
 
 .dfx-cal-table-row:hover {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .dfx-cal-table-row.expanded {
-  background: rgba(127, 0, 255, 0.06);
+  background: rgba(127, 0, 255, 0.07);
   border-bottom-color: transparent;
 }
 
@@ -737,7 +755,7 @@
   font-family: var(--font-mono, monospace);
   font-weight: 700;
   font-size: 12.5px;
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
 }
 
 /* 3. Countdown Cell */
@@ -756,7 +774,7 @@
 
 .dfx-cal-cd-pill.upcoming {
   background: rgba(0, 198, 255, 0.1);
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
   border: 1px solid rgba(0, 198, 255, 0.2);
 }
 
@@ -776,7 +794,7 @@
 
 .dfx-cal-cd-pill.recent {
   background: rgba(245, 158, 11, 0.1);
-  color: #F59E0B;
+  color: var(--warning, #F59E0B);
 }
 
 .dfx-cal-cd-pill.completed {
@@ -797,7 +815,7 @@
 }
 
 .dfx-cal-code {
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
 }
 
 /* 5. Event Name */
@@ -820,7 +838,7 @@
 }
 
 .dfx-cal-table-row:hover .dfx-cal-name-text {
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
 }
 
 .dfx-cal-expand-icon {
@@ -830,7 +848,7 @@
 }
 
 .dfx-cal-table-row.expanded .dfx-cal-expand-icon {
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
 }
 
 /* 6. Impact Badges */
@@ -852,24 +870,24 @@
 
 .dfx-cal-impact-tag.high {
   background: rgba(239, 68, 68, 0.14);
-  color: #EF4444;
+  color: var(--destructive, #EF4444);
   border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
 .dfx-cal-impact-tag.high .tag-dot {
-  background: #EF4444;
-  box-shadow: 0 0 6px #EF4444;
+  background: var(--destructive, #EF4444);
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
 }
 
 .dfx-cal-impact-tag.medium {
   background: rgba(245, 158, 11, 0.14);
-  color: #F59E0B;
+  color: var(--warning, #F59E0B);
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
 .dfx-cal-impact-tag.medium .tag-dot {
-  background: #F59E0B;
-  box-shadow: 0 0 6px #F59E0B;
+  background: var(--warning, #F59E0B);
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
 }
 
 .dfx-cal-impact-tag.low {
@@ -880,7 +898,7 @@
 
 .dfx-cal-impact-tag.low .tag-dot {
   background: #10B981;
-  box-shadow: 0 0 6px #10B981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
 }
 
 /* 7 & 8. Previous & Forecast Cells */
@@ -922,7 +940,7 @@
 
 .dfx-cal-actual-badge.neg {
   background: rgba(239, 68, 68, 0.16);
-  color: #EF4444;
+  color: var(--destructive, #EF4444);
   border: 1px solid rgba(239, 68, 68, 0.4);
 }
 
@@ -945,8 +963,14 @@
 
 .dfx-cal-expanded-content {
   background: rgba(10, 14, 23, 0.85);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 18px 24px;
+}
+
+/* Gradient left border on expanded row to match DFX accent style */
+.dfx-cal-expanded-content {
+  border-left: 3px solid;
+  border-image: var(--grad-tech, linear-gradient(135deg, #7F00FF, #00C6FF)) 1;
 }
 
 .dfx-cal-details-grid {
@@ -967,14 +991,14 @@
   gap: 7px;
   font-size: 13px;
   font-weight: 700;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
   margin: 0;
 }
 
 .dfx-cal-detail-subheading {
   font-size: 12px;
   font-weight: 700;
-  color: #00C6FF;
+  color: var(--tech-2, #00C6FF);
   margin: 8px 0 0 0;
 }
 
@@ -994,7 +1018,7 @@
 
 .dfx-cal-metric-box {
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 8px 14px;
   border-radius: 8px;
   min-width: 100px;
@@ -1017,19 +1041,19 @@
   font-family: var(--font-mono, monospace);
   font-size: 14px;
   font-weight: 800;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
   margin-top: 2px;
 }
 
 .text-pos { color: #10B981 !important; }
-.text-neg { color: #EF4444 !important; }
+.text-neg { color: var(--destructive, #EF4444) !important; }
 
 /* Retail Sentiment Card */
 .dfx-cal-sentiment-card {
   background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.09));
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius-md, 14px);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1044,7 +1068,7 @@
 .sentiment-title {
   font-size: 12px;
   font-weight: 700;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
 }
 
 .sentiment-vol {
@@ -1066,7 +1090,7 @@
 }
 
 .dfx-cal-sentiment-fill.short {
-  background: #EF4444;
+  background: var(--destructive, #EF4444);
 }
 
 .dfx-cal-sentiment-labels {
@@ -1078,7 +1102,7 @@
 }
 
 .lbl-long { color: #10B981; }
-.lbl-short { color: #EF4444; }
+.lbl-short { color: var(--destructive, #EF4444); }
 
 .sentiment-hint {
   font-size: 11px;
@@ -1103,14 +1127,14 @@
 }
 
 .dfx-cal-empty-icon {
-  color: #F59E0B;
+  color: var(--warning, #F59E0B);
   opacity: 0.8;
 }
 
 .dfx-cal-empty-title {
   font-size: 16px;
   font-weight: 700;
-  color: #FFFFFF;
+  color: var(--text-1, #F3F5F9);
   margin: 0;
 }
 
@@ -1122,7 +1146,7 @@
 }
 
 .dfx-cal-reset-btn {
-  background: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%);
+  background: var(--grad-tech, linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%));
   color: #FFFFFF;
   border: none;
   font-size: 12px;
@@ -1132,6 +1156,12 @@
   cursor: pointer;
   margin-top: 6px;
   box-shadow: 0 4px 14px rgba(127, 0, 255, 0.3);
+  transition: var(--hover-transition, all 0.2s cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dfx-cal-reset-btn:hover {
+  box-shadow: 0 6px 20px rgba(127, 0, 255, 0.5);
+  transform: translateY(-1px);
 }
 
 /* ==========================================================================
