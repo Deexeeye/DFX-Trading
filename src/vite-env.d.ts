@@ -1,3 +1,6 @@
+/// <reference types="react" />
+/// <reference types="react-dom" />
+
 // Ambient definitions for local development and IDE type checking.
 // Resolves missing module and type errors when dependencies are managed remotely (Lovable cloud builds) or before local package installation.
 

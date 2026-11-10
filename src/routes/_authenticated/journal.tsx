@@ -53,7 +53,7 @@ function JournalPage() {
 
   // Parse all entries safely
   const entries: ParsedJournal[] = useMemo(() => {
-    return rawJournals.map(parseJournalEntry).sort((a, b) => b.date.localeCompare(a.date));
+    return rawJournals.map(parseJournalEntry).sort((a: ParsedJournal, b: ParsedJournal) => b.date.localeCompare(a.date));
   }, [rawJournals]);
 
   // Calendar active view (year, month)

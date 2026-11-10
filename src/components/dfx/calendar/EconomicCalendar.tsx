@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, Fragment, type ChangeEvent } from "react";
 import {
   Calendar as CalendarIcon,
   Search,
@@ -9,9 +9,12 @@ import {
   ChevronUp,
   AlertTriangle,
   ArrowUpDown,
-  Filter,
   Volume2,
   VolumeX,
+  Flame,
+  Activity,
+  X,
+  Zap,
 } from "lucide-react";
 import type { CurrencyCode, ImpactLevel, DateHorizon, EconomicEvent } from "./types";
 import {
@@ -19,24 +22,30 @@ import {
   COMMON_TIMEZONES,
   fetchEconomicEvents,
   formatTimeInTz,
+  formatDateInTz,
+  getCurrentInTz,
   computeCountdown,
+  getActiveMarketSessions,
+  playChimeSound,
 } from "./data";
 import { toast } from "sonner";
 import "./calendar.css";
 
-const CURRENCIES: CurrencyCode[] = ["ALL", "CHF", "EUR", "GBP", "USD", "JPY", "AUD", "NZD", "CAD"];
+const CURRENCIES: CurrencyCode[] = ["ALL", "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"];
 
 export function EconomicCalendar() {
+  const [mounted, setMounted] = useState(false);
   const [events, setEvents] = useState<EconomicEvent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [lastSynced, setLastSynced] = useState<string>("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSyncedTimestamp, setLastSyncedTimestamp] = useState<number>(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const chimeTrackerRef = useRef<Set<string>>(new Set());
 
-  // Filters
+  // Filters & State
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>("ALL");
   const [selectedImpact, setSelectedImpact] = useState<ImpactLevel>("All");
-  const [dateHorizon, setDateHorizon] = useState<DateHorizon>("this_week");
-  const [highImpactOnly, setHighImpactOnly] = useState(false);
+  const [dateHorizon, setDateHorizon] = useState<DateHorizon>("today");
   const [searchQuery, setSearchQuery] = useState("");
   const [timezone, setTimezone] = useState("local");
 
@@ -47,42 +56,104 @@ export function EconomicCalendar() {
   // Expanded Event Details
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  // Seconds Ticker for Live Countdown and Clock
-  const [currentSec, setCurrentSec] = useState<number>(Date.now());
+  // 1-Second Master Ticker for Clock, Live Sync Timestamp, & Countdowns
+  const [now, setNow] = useState<number>(() => Date.now());
 
   useEffect(() => {
+    setMounted(true);
     const timer = setInterval(() => {
-      setCurrentSec(Date.now());
+      setNow(Date.now());
     }, 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch Events from API with Cache
+  // Fetch / Sync Data
   const loadData = useCallback(async (isManual = false) => {
-    if (isManual) setLoading(true);
+    if (isManual) setIsRefreshing(true);
     try {
       const res = await fetchEconomicEvents();
       setEvents(res.events);
-      setLastSynced(res.lastSynced);
-      if (isManual) toast.success("Economic Calendar synchronized");
+      setLastSyncedTimestamp(res.lastSyncedTimestamp);
+      if (isManual) toast.success("Economic Calendar synchronized live");
     } catch {
-      toast.error("Failed to update economic data");
+      if (isManual) toast.error("Could not reach economic feed. Using offline data.");
     } finally {
       setLoading(false);
+      if (isManual) setIsRefreshing(false);
     }
   }, []);
 
+  // Initial load
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  // Today and Tomorrow string references (YYYY-MM-DD)
-  const todayStr = useMemo(() => new Date().toISOString().split("T")[0]!, [currentSec]);
-  const tomorrowStr = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split("T")[0]!;
-  }, [currentSec]);
+  // Scheduled Real-Time Background Polling (Every 30 seconds)
+  useEffect(() => {
+    const pollInterval = setInterval(() => {
+      loadData(false);
+    }, 30000);
+    return () => clearInterval(pollInterval);
+  }, [loadData]);
+
+  // Tab Focus / Visibility Change Re-synchronization
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        const elapsed = Date.now() - lastSyncedTimestamp;
+        if (elapsed > 20000) {
+          loadData(false);
+        }
+      }
+    };
+    window.addEventListener("focus", handleVisibilityChange);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", handleVisibilityChange);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [lastSyncedTimestamp, loadData]);
+
+  // Current representations in selected timezone (Auto flips at midnight!)
+  const currentTzInfo = useMemo(() => {
+    return getCurrentInTz(now, timezone);
+  }, [now, timezone]);
+
+  const tomorrowTzDateStr = useMemo(() => {
+    return getCurrentInTz(now + 86400000, timezone).dateStr;
+  }, [now, timezone]);
+
+  // Active Market Sessions (London, New York, Tokyo, Sydney)
+  const marketSessions = useMemo(() => {
+    return getActiveMarketSessions(now);
+  }, [now]);
+
+  // Live Sync Elapsed Seconds
+  const syncElapsedSec = Math.max(0, Math.floor((now - lastSyncedTimestamp) / 1000));
+  const syncStatusText = useMemo(() => {
+    if (isRefreshing) return "Syncing...";
+    if (syncElapsedSec < 5) return "Synced just now";
+    if (syncElapsedSec < 60) return `Synced ${syncElapsedSec}s ago`;
+    const mins = Math.floor(syncElapsedSec / 60);
+    return `Synced ${mins}m ago`;
+  }, [syncElapsedSec, isRefreshing]);
+
+  // Sound Notification trigger when high-impact event reaches 0 seconds
+  useEffect(() => {
+    if (!soundEnabled || !mounted) return;
+    events.forEach((ev: EconomicEvent) => {
+      if (ev.impact === "High") {
+        const diffMs = new Date(ev.datetimeUtc).getTime() - now;
+        if (diffMs <= 1000 && diffMs >= -2000 && !chimeTrackerRef.current.has(ev.id)) {
+          chimeTrackerRef.current.add(ev.id);
+          playChimeSound();
+          toast.info(`🔔 High Impact Release: ${ev.title} (${ev.currency})`, {
+            duration: 6000,
+          });
+        }
+      }
+    });
+  }, [now, soundEnabled, mounted, events]);
 
   // Filtered & Sorted Events
   const filteredEvents = useMemo(() => {
@@ -90,52 +161,133 @@ export function EconomicCalendar() {
 
     // Currency Filter
     if (selectedCurrency !== "ALL") {
-      result = result.filter((e) => e.currency === selectedCurrency);
+      result = result.filter((e: EconomicEvent) => e.currency === selectedCurrency);
     }
 
     // Impact Filter
-    if (highImpactOnly) {
-      result = result.filter((e) => e.impact === "High");
-    } else if (selectedImpact !== "All") {
-      result = result.filter((e) => e.impact === selectedImpact);
+    if (selectedImpact !== "All") {
+      result = result.filter((e: EconomicEvent) => e.impact === selectedImpact);
     }
 
-    // Date Horizon Filter
+    // Date Horizon Filter (Using accurate date in the selected timezone)
     if (dateHorizon === "today") {
-      result = result.filter((e) => e.dateStr === todayStr);
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate === currentTzInfo.dateStr;
+      });
     } else if (dateHorizon === "tomorrow") {
-      result = result.filter((e) => e.dateStr === tomorrowStr);
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate === tomorrowTzDateStr;
+      });
     } else if (dateHorizon === "previous") {
-      result = result.filter((e) => e.dateStr < todayStr);
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate < currentTzInfo.dateStr;
+      });
+    } else if (dateHorizon === "this_week") {
+      // Current calendar week (Monday to Sunday in selected timezone)
+      const nowD = new Date(now);
+      const dayOfWeek = nowD.getUTCDay(); // 0 Sun, 1 Mon
+      const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      const monEpoch = now + diffToMon * 86400000;
+      const sunEpoch = monEpoch + 6 * 86400000;
+
+      const monStr = getCurrentInTz(monEpoch, timezone).dateStr;
+      const sunStr = getCurrentInTz(sunEpoch, timezone).dateStr;
+
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate >= monStr && evDate <= sunStr;
+      });
     }
 
-    // Search Query
+    // Search Query Filter
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter(
-        (e) =>
+        (e: EconomicEvent) =>
           e.title.toLowerCase().includes(q) ||
           e.currency.toLowerCase().includes(q) ||
-          e.country.toLowerCase().includes(q),
+          e.country.toLowerCase().includes(q) ||
+          e.description.toLowerCase().includes(q)
       );
     }
 
     // Sorting
-    result.sort((a, b) => {
+    result.sort((a: EconomicEvent, b: EconomicEvent) => {
       let comparison = 0;
       if (sortField === "datetimeUtc") {
-        comparison = a.datetimeUtc.localeCompare(b.datetimeUtc);
+        comparison = new Date(a.datetimeUtc).getTime() - new Date(b.datetimeUtc).getTime();
       } else if (sortField === "currency") {
         comparison = a.currency.localeCompare(b.currency);
       } else if (sortField === "impact") {
-        const order = { High: 3, Medium: 2, Low: 1 };
-        comparison = order[b.impact] - order[a.impact];
+        const rank: Record<string, number> = { High: 3, Medium: 2, Low: 1 };
+        comparison = (rank[b.impact] ?? 0) - (rank[a.impact] ?? 0);
       }
       return sortAsc ? comparison : -comparison;
     });
 
     return result;
-  }, [events, selectedCurrency, selectedImpact, highImpactOnly, dateHorizon, searchQuery, sortField, sortAsc, todayStr, tomorrowStr]);
+  }, [
+    events,
+    selectedCurrency,
+    selectedImpact,
+    dateHorizon,
+    searchQuery,
+    sortField,
+    sortAsc,
+    timezone,
+    currentTzInfo.dateStr,
+    tomorrowTzDateStr,
+    now,
+  ]);
+
+  // Tab Badge Counts
+  const tabCounts = useMemo(() => {
+    let todayCount = 0;
+    let tomorrowCount = 0;
+    let previousCount = 0;
+    let thisWeekCount = 0;
+
+    const nowD = new Date(now);
+    const dayOfWeek = nowD.getUTCDay();
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monEpoch = now + diffToMon * 86400000;
+    const sunEpoch = monEpoch + 6 * 86400000;
+    const monStr = getCurrentInTz(monEpoch, timezone).dateStr;
+    const sunStr = getCurrentInTz(sunEpoch, timezone).dateStr;
+
+    events.forEach((e: EconomicEvent) => {
+      const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+      if (evDate === currentTzInfo.dateStr) todayCount++;
+      if (evDate === tomorrowTzDateStr) tomorrowCount++;
+      if (evDate < currentTzInfo.dateStr) previousCount++;
+      if (evDate >= monStr && evDate <= sunStr) thisWeekCount++;
+    });
+
+    return {
+      today: todayCount,
+      tomorrow: tomorrowCount,
+      previous: previousCount,
+      thisWeek: thisWeekCount,
+      all: events.length,
+    };
+  }, [events, timezone, currentTzInfo.dateStr, tomorrowTzDateStr, now]);
+
+  // Next Major Upcoming High-Impact Event
+  const nextMajorEvent = useMemo(() => {
+    const upcomingHigh = events
+      .filter((e: EconomicEvent) => e.impact === "High" && new Date(e.datetimeUtc).getTime() > now)
+      .sort((a: EconomicEvent, b: EconomicEvent) => new Date(a.datetimeUtc).getTime() - new Date(b.datetimeUtc).getTime());
+    return upcomingHigh[0] ?? null;
+  }, [events, now]);
+
+  // Next Major Countdown
+  const nextMajorCountdown = useMemo(() => {
+    if (!nextMajorEvent) return null;
+    return computeCountdown(nextMajorEvent.datetimeUtc, now);
+  }, [nextMajorEvent, now]);
 
   const toggleSort = (field: "datetimeUtc" | "currency" | "impact") => {
     if (sortField === field) {
@@ -146,408 +298,531 @@ export function EconomicCalendar() {
     }
   };
 
-  const todayFormatted = new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date());
+  const handleSoundToggle = () => {
+    const nextState = !soundEnabled;
+    setSoundEnabled(nextState);
+    if (nextState) {
+      playChimeSound();
+      toast.success("Sound alerts enabled! Testing audio chime...", { duration: 3000 });
+    } else {
+      toast.info("Sound alerts muted");
+    }
+  };
 
   return (
-    <div className="dfx-cal-container">
-      {/* 1. Header Row */}
-      <div className="dfx-cal-header-wrap">
-        <div className="dfx-cal-header-left">
+    <div className="dfx-cal-page">
+      {/* ========================================================
+          1. TOP HEADER & REAL-TIME CONTROLS BAR
+          ======================================================== */}
+      <header className="dfx-cal-header-bar">
+        <div className="dfx-cal-header-title-box">
           <div className="dfx-cal-title-row">
             <h1 className="dfx-cal-title">Economic Calendar</h1>
             <div className="dfx-cal-session-chip">
               <CalendarIcon size={13} />
-              <span>Session: {todayFormatted}</span>
+              <span>Session: {currentTzInfo.fullDate}</span>
             </div>
           </div>
-          <p className="dfx-cal-desc">
-            Focus on the events that can move your sessions and liquidity.
+          <p className="dfx-cal-subtitle">
+            Track high-impact macroeconomic events, interest rate decisions, and global economic data in real time.
           </p>
         </div>
 
-        <div className="dfx-cal-header-right">
-          <div className="dfx-cal-sync-badge">
-            <div className="dfx-cal-live-dot" />
-            <span>Synced {lastSynced || "Live"}</span>
+        {/* Right Action Controls: Live Clock, Sync Badge, Refresh, Sound */}
+        <div className="dfx-cal-header-actions">
+          {/* Live Digital Clock */}
+          <div className="dfx-cal-live-clock" title={`Current time in ${currentTzInfo.tzLabel}`}>
+            <Clock size={14} className="dfx-cal-clock-icon" />
+            <span className="dfx-cal-clock-time">{currentTzInfo.timeStr}</span>
+            <span className="dfx-cal-clock-tz">{currentTzInfo.tzLabel}</span>
           </div>
 
+          {/* Live Sync Status */}
+          <div className="dfx-cal-sync-pill" title="Automatic real-time background sync">
+            <div className={`dfx-cal-pulse-dot ${isRefreshing ? "syncing" : ""}`} />
+            <span>{syncStatusText}</span>
+          </div>
+
+          {/* Manual Refresh Button */}
           <button
             type="button"
-            className="icon-btn"
+            className="dfx-cal-btn-icon"
             onClick={() => loadData(true)}
-            title="Refresh Economic Calendar"
-            disabled={loading}
+            title="Refresh Economic Data Now"
+            disabled={isRefreshing}
           >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={15} className={isRefreshing ? "animate-spin text-cyan" : ""} />
           </button>
 
+          {/* Sound Alert Toggle */}
           <button
             type="button"
-            className={`icon-btn ${soundEnabled ? "active" : ""}`}
-            onClick={() => {
-              setSoundEnabled(!soundEnabled);
-              toast.info(soundEnabled ? "Audio alerts disabled" : "Audio alerts enabled for High-Impact news");
-            }}
-            title={soundEnabled ? "Mute alerts" : "Enable sound notifications for high-impact releases"}
+            className={`dfx-cal-btn-icon ${soundEnabled ? "active" : ""}`}
+            onClick={handleSoundToggle}
+            title={soundEnabled ? "Mute audio alerts" : "Enable sound alerts for high-impact releases"}
           >
-            {soundEnabled ? <Volume2 size={16} style={{ color: "var(--flame-1)" }} /> : <VolumeX size={16} />}
+            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* 2. Event Risk Dashboard Card */}
-      <div className="dfx-cal-dashboard-card">
-        {/* Top Filter Row: Time Horizon Tabs & Search */}
-        <div className="dfx-cal-filters-top">
+      {/* ========================================================
+          2. LARGE CALENDAR HEADING & LIVE SESSION STRIP (RyzeLog Style)
+          ======================================================== */}
+      <section className="dfx-cal-session-banner">
+        <div className="dfx-cal-session-banner-left">
+          <div className="dfx-cal-session-tag">
+            <Activity size={12} className="dfx-pulse-icon" />
+            <span>LIVE MARKET SESSION</span>
+          </div>
+          <h2 className="dfx-cal-session-date-display">
+            {dateHorizon === "today"
+              ? currentTzInfo.fullDate
+              : dateHorizon === "tomorrow"
+              ? "Tomorrow's Schedule"
+              : dateHorizon === "this_week"
+              ? "This Week's Economic Horizon"
+              : dateHorizon === "previous"
+              ? "Historical / Completed Releases"
+              : "All Economic Events"}
+          </h2>
+          <div className="dfx-cal-market-status">
+            <span className="dfx-cal-status-label">Active Sessions:</span>
+            <span className="dfx-cal-status-value">{marketSessions.sessionLabel}</span>
+          </div>
+        </div>
+
+        {/* Quick Highlights / Stats Strip */}
+        <div className="dfx-cal-session-banner-right">
+          <div className="dfx-cal-banner-stat">
+            <span className="dfx-cal-banner-stat-label">Events In View</span>
+            <span className="dfx-cal-banner-stat-value">{loading ? "—" : filteredEvents.length}</span>
+          </div>
+          <div className="dfx-cal-banner-stat high-impact">
+            <span className="dfx-cal-banner-stat-label">High Impact</span>
+            <span className="dfx-cal-banner-stat-value">
+              <Flame size={14} />
+              {loading ? "—" : filteredEvents.filter((e: EconomicEvent) => e.impact === "High").length}
+            </span>
+          </div>
+          {nextMajorEvent && nextMajorCountdown && (
+            <div className="dfx-cal-banner-stat next-major">
+              <span className="dfx-cal-banner-stat-label">Next Major Event</span>
+              <div className="dfx-cal-banner-next-box">
+                <span className="dfx-cal-banner-next-title">
+                  {nextMajorEvent.flag} {nextMajorEvent.title}
+                </span>
+                <span className="dfx-cal-banner-next-cd">{nextMajorCountdown.label}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ========================================================
+          3. NAVIGATION TABS & SEARCH BAR
+          ======================================================== */}
+      <section className="dfx-cal-controls-card">
+        {/* Row 1: Time Horizon Tabs + Search Input */}
+        <div className="dfx-cal-tabs-search-row">
           <div className="dfx-cal-horizon-tabs">
             <button
               type="button"
               className={`dfx-cal-tab-btn ${dateHorizon === "today" ? "active" : ""}`}
               onClick={() => setDateHorizon("today")}
             >
-              Today's Events
+              <span>Today's Events</span>
+              <span className="dfx-cal-tab-count">{tabCounts.today}</span>
             </button>
             <button
               type="button"
               className={`dfx-cal-tab-btn ${dateHorizon === "tomorrow" ? "active" : ""}`}
               onClick={() => setDateHorizon("tomorrow")}
             >
-              Tomorrow
+              <span>Tomorrow</span>
+              <span className="dfx-cal-tab-count">{tabCounts.tomorrow}</span>
             </button>
             <button
               type="button"
               className={`dfx-cal-tab-btn ${dateHorizon === "this_week" ? "active" : ""}`}
               onClick={() => setDateHorizon("this_week")}
             >
-              This Week
+              <span>This Week</span>
+              <span className="dfx-cal-tab-count">{tabCounts.thisWeek}</span>
             </button>
             <button
               type="button"
               className={`dfx-cal-tab-btn ${dateHorizon === "previous" ? "active" : ""}`}
               onClick={() => setDateHorizon("previous")}
             >
-              Previous
+              <span>Previous</span>
+              <span className="dfx-cal-tab-count">{tabCounts.previous}</span>
             </button>
             <button
               type="button"
               className={`dfx-cal-tab-btn ${dateHorizon === "all" ? "active" : ""}`}
               onClick={() => setDateHorizon("all")}
             >
-              All Events
+              <span>All Events</span>
+              <span className="dfx-cal-tab-count">{tabCounts.all}</span>
             </button>
           </div>
 
-          {/* Search Box */}
-          <div className="dfx-cal-search-box">
+          {/* Search Box with Clear Button */}
+          <div className="dfx-cal-search-wrap">
             <Search size={15} className="dfx-cal-search-icon" />
             <input
               type="text"
               className="dfx-cal-search-input"
-              placeholder="Search event, currency, CPI, NFP…"
+              placeholder="Search event, currency, CPI, NFP..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                className="dfx-cal-search-clear"
+                onClick={() => setSearchQuery("")}
+                title="Clear search"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Currency Pair Filters */}
-        <div className="dfx-cal-filters-mid">
-          <div className="dfx-cal-filter-group">
+        {/* Row 2: Currency Filter Pills */}
+        <div className="dfx-cal-filters-row">
+          <div className="dfx-cal-filter-block">
             <span className="dfx-cal-filter-label">Currencies:</span>
-            <div className="dfx-cal-cur-pills">
-              {CURRENCIES.map((cur) => (
+            <div className="dfx-cal-currency-pills">
+              {CURRENCIES.map((cur: CurrencyCode) => (
                 <button
                   key={cur}
                   type="button"
                   className={`dfx-cal-cur-btn ${selectedCurrency === cur ? "active" : ""}`}
                   onClick={() => setSelectedCurrency(cur)}
                 >
-                  <span>{CURRENCY_FLAGS[cur] || "🌐"}</span>
-                  <span>{cur}</span>
+                  <span className="dfx-cal-cur-flag">{CURRENCY_FLAGS[cur] || "🌐"}</span>
+                  <span className="dfx-cal-cur-name">{cur}</span>
                 </button>
               ))}
             </div>
           </div>
         </div>
 
-        {/* Impact Filters, High Impact Toggle & Timezone Selector */}
-        <div className="dfx-cal-filters-mid" style={{ paddingTop: 4 }}>
-          <div className="dfx-cal-filter-group">
+        {/* Row 3: Impact Pills & Timezone Selector */}
+        <div className="dfx-cal-filters-row sub-row">
+          {/* Impact Filter */}
+          <div className="dfx-cal-filter-block">
             <span className="dfx-cal-filter-label">Impact:</span>
             <div className="dfx-cal-impact-pills">
               <button
                 type="button"
-                className={`dfx-cal-impact-btn ${selectedImpact === "All" && !highImpactOnly ? "active" : ""}`}
-                onClick={() => {
-                  setSelectedImpact("All");
-                  setHighImpactOnly(false);
-                }}
+                className={`dfx-cal-impact-btn ${selectedImpact === "All" ? "active" : ""}`}
+                onClick={() => setSelectedImpact("All")}
               >
                 All
               </button>
               <button
                 type="button"
-                className={`dfx-cal-impact-btn ${selectedImpact === "High" || highImpactOnly ? "active" : ""}`}
-                onClick={() => {
-                  setSelectedImpact("High");
-                  setHighImpactOnly(true);
-                }}
+                className={`dfx-cal-impact-btn high ${selectedImpact === "High" ? "active" : ""}`}
+                onClick={() => setSelectedImpact("High")}
               >
-                <div className="dfx-cal-dot-high" />
+                <span className="dfx-cal-impact-dot high" />
                 <span>High Impact</span>
               </button>
               <button
                 type="button"
-                className={`dfx-cal-impact-btn ${selectedImpact === "Medium" && !highImpactOnly ? "active" : ""}`}
-                onClick={() => {
-                  setSelectedImpact("Medium");
-                  setHighImpactOnly(false);
-                }}
+                className={`dfx-cal-impact-btn medium ${selectedImpact === "Medium" ? "active" : ""}`}
+                onClick={() => setSelectedImpact("Medium")}
               >
-                <div className="dfx-cal-dot-med" />
+                <span className="dfx-cal-impact-dot medium" />
                 <span>Medium</span>
               </button>
               <button
                 type="button"
-                className={`dfx-cal-impact-btn ${selectedImpact === "Low" && !highImpactOnly ? "active" : ""}`}
-                onClick={() => {
-                  setSelectedImpact("Low");
-                  setHighImpactOnly(false);
-                }}
+                className={`dfx-cal-impact-btn low ${selectedImpact === "Low" ? "active" : ""}`}
+                onClick={() => setSelectedImpact("Low")}
               >
-                <div className="dfx-cal-dot-low" />
+                <span className="dfx-cal-impact-dot low" />
                 <span>Low</span>
               </button>
             </div>
           </div>
 
-          {/* Timezone Selector */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span className="dfx-cal-filter-label" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          {/* Timezone Selector Dropdown */}
+          <div className="dfx-cal-tz-block">
+            <span className="dfx-cal-filter-label">
               <Globe size={13} /> Timezone:
             </span>
-            <select
-              className="dfx-cal-tz-select"
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-            >
-              {COMMON_TIMEZONES.map((tz) => (
-                <option key={tz.id} value={tz.id}>
-                  {tz.label}
-                </option>
-              ))}
-            </select>
+            <div className="dfx-cal-select-wrap">
+              <select
+                className="dfx-cal-tz-select"
+                value={timezone}
+                onChange={(e: ChangeEvent<HTMLSelectElement>) => setTimezone(e.target.value)}
+              >
+                {COMMON_TIMEZONES.map((tz) => (
+                  <option key={tz.id} value={tz.id}>
+                    {tz.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={13} className="dfx-cal-select-arrow" />
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 3. Economic Calendar Table (9 Columns Exactly) */}
-      <div className="dfx-cal-table-card">
+      {/* ========================================================
+          4. FULL-WIDTH ECONOMIC EVENTS TABLE (9 COLUMNS)
+          ======================================================== */}
+      <section className="dfx-cal-table-card">
         <div className="dfx-cal-table-scroll">
           <table className="dfx-cal-table">
             <thead>
               <tr>
-                <th className="sortable" onClick={() => toggleSort("datetimeUtc")}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                {/* 1. Date */}
+                <th className="sortable col-date" onClick={() => toggleSort("datetimeUtc")}>
+                  <div className="th-flex">
                     <span>Date</span>
                     <ArrowUpDown size={12} />
                   </div>
                 </th>
-                <th>Time</th>
-                <th>Time Left</th>
-                <th className="sortable" onClick={() => toggleSort("currency")}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+
+                {/* 2. Time */}
+                <th className="col-time">Time ({currentTzInfo.tzLabel})</th>
+
+                {/* 3. Time Left (Live Ticking Countdown) */}
+                <th className="col-countdown">Time Left</th>
+
+                {/* 4. Currency */}
+                <th className="sortable col-currency" onClick={() => toggleSort("currency")}>
+                  <div className="th-flex">
                     <span>Currency</span>
                     <ArrowUpDown size={12} />
                   </div>
                 </th>
-                <th>Event Name</th>
-                <th className="sortable" onClick={() => toggleSort("impact")}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+
+                {/* 5. Event Name */}
+                <th className="col-event">Event Name</th>
+
+                {/* 6. Impact */}
+                <th className="sortable col-impact" onClick={() => toggleSort("impact")}>
+                  <div className="th-flex">
                     <span>Impact</span>
                     <ArrowUpDown size={12} />
                   </div>
                 </th>
-                <th>Previous</th>
-                <th>Consensus / Forecast</th>
-                <th>Actual</th>
+
+                {/* 7. Previous */}
+                <th className="col-num">Previous</th>
+
+                {/* 8. Consensus / Forecast */}
+                <th className="col-num">Consensus / Forecast</th>
+
+                {/* 9. Actual */}
+                <th className="col-actual">Actual</th>
               </tr>
             </thead>
+
             <tbody>
-              {filteredEvents.length === 0 ? (
+              {loading && events.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: "center", padding: "48px 20px" }}>
-                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-                      <AlertTriangle size={28} style={{ color: "var(--warning)", opacity: 0.8 }} />
-                      <span style={{ fontSize: 15, fontWeight: 700 }}>No matching economic events</span>
-                      <span className="faint" style={{ fontSize: 13 }}>
-                        Try broadening your currency or impact filters.
-                      </span>
+                  <td colSpan={9} className="dfx-cal-empty-cell">
+                    <div className="dfx-cal-empty-state">
+                      <RefreshCw size={28} className="animate-spin text-cyan" />
+                      <h4 className="dfx-cal-empty-title">Loading live economic schedule...</h4>
+                      <p className="dfx-cal-empty-desc">Synchronizing high-impact macroeconomic data and release feeds.</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredEvents.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="dfx-cal-empty-cell">
+                    <div className="dfx-cal-empty-state">
+                      <AlertTriangle size={32} className="dfx-cal-empty-icon" />
+                      <h4 className="dfx-cal-empty-title">No economic events match your filters</h4>
+                      <p className="dfx-cal-empty-desc">
+                        Try resetting your currency or impact selections to view upcoming global releases.
+                      </p>
+                      <button
+                        type="button"
+                        className="dfx-cal-reset-btn"
+                        onClick={() => {
+                          setSelectedCurrency("ALL");
+                          setSelectedImpact("All");
+                          setDateHorizon("all");
+                          setSearchQuery("");
+                        }}
+                      >
+                        Reset All Filters
+                      </button>
                     </div>
                   </td>
                 </tr>
               ) : (
-                filteredEvents.map((ev) => {
-                  const countdown = computeCountdown(ev.datetimeUtc);
+                filteredEvents.map((ev: EconomicEvent) => {
+                  const countdown = computeCountdown(ev.datetimeUtc, now);
                   const isExpanded = expandedId === ev.id;
-                  const displayTime = formatTimeInTz(ev.datetimeUtc, ev.timeUtc, timezone);
-
-                  const evDate = new Date(ev.datetimeUtc);
-                  const dateLabel = isNaN(evDate.getTime())
-                    ? ev.dateStr
-                    : evDate.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+                  const displayTime = formatTimeInTz(ev.datetimeUtc, timezone);
+                  const { shortDate } = formatDateInTz(ev.datetimeUtc, timezone);
 
                   return (
-                    <React.Fragment key={ev.id}>
+                    <Fragment key={ev.id}>
                       <tr
-                        className={`dfx-cal-row ${isExpanded ? "expanded" : ""}`}
+                        className={`dfx-cal-table-row ${isExpanded ? "expanded" : ""} ${countdown.status === "live" ? "row-live" : ""}`}
                         onClick={() => setExpandedId(isExpanded ? null : ev.id)}
                       >
                         {/* 1. Date */}
-                        <td style={{ fontWeight: 600 }}>{dateLabel}</td>
+                        <td className="dfx-cal-cell-date">
+                          <span>{shortDate}</span>
+                        </td>
 
                         {/* 2. Time */}
-                        <td className="dfx-cal-time-cell">{displayTime}</td>
+                        <td className="dfx-cal-cell-time">{displayTime}</td>
 
-                        {/* 3. Time Left (Live Countdown) */}
-                        <td>
-                          <span className={`dfx-cal-countdown-pill ${countdown.status}`}>
+                        {/* 3. Time Left */}
+                        <td className="dfx-cal-cell-countdown">
+                          <span className={`dfx-cal-cd-pill ${countdown.status}`}>
+                            {countdown.status === "live" && <span className="dfx-live-beacon" />}
                             <Clock size={11} />
                             <span>{countdown.label}</span>
                           </span>
                         </td>
 
-                        {/* 4. Currency / Country Flag */}
-                        <td>
-                          <div className="dfx-cal-currency-cell">
+                        {/* 4. Currency */}
+                        <td className="dfx-cal-cell-currency">
+                          <div className="dfx-cal-cur-badge">
                             <span className="dfx-cal-flag">{ev.flag}</span>
-                            <span>{ev.currency}</span>
+                            <span className="dfx-cal-code">{ev.currency}</span>
                           </div>
                         </td>
 
                         {/* 5. Event Name */}
-                        <td>
-                          <div className="dfx-cal-event-cell">
-                            <span>{ev.title}</span>
-                            {isExpanded ? <ChevronUp size={14} style={{ color: "var(--hover-primary)" }} /> : <ChevronDown size={14} style={{ color: "var(--text-3)" }} />}
+                        <td className="dfx-cal-cell-name">
+                          <div className="dfx-cal-name-flex">
+                            <span className="dfx-cal-name-text">{ev.title}</span>
+                            <span className="dfx-cal-expand-icon">
+                              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </span>
                           </div>
                         </td>
 
                         {/* 6. Impact */}
-                        <td>
+                        <td className="dfx-cal-cell-impact">
                           <span
-                            className={`dfx-cal-impact-badge ${
+                            className={`dfx-cal-impact-tag ${
                               ev.impact === "High" ? "high" : ev.impact === "Medium" ? "medium" : "low"
                             }`}
                           >
+                            <span className="tag-dot" />
                             {ev.impact}
                           </span>
                         </td>
 
                         {/* 7. Previous */}
-                        <td className="dfx-cal-num-cell" style={{ color: "var(--text-2)" }}>
-                          {ev.previous}
-                        </td>
+                        <td className="dfx-cal-cell-prev">{ev.previous}</td>
 
                         {/* 8. Consensus / Forecast */}
-                        <td className="dfx-cal-num-cell" style={{ color: "var(--text-1)" }}>
-                          {ev.forecast}
-                        </td>
+                        <td className="dfx-cal-cell-fore">{ev.forecast}</td>
 
                         {/* 9. Actual */}
-                        <td>
+                        <td className="dfx-cal-cell-act">
                           {ev.actual ? (
                             <span
-                              className={`dfx-cal-actual-cell ${
-                                ev.surprise === "positive" ? "pos" : ev.surprise === "negative" ? "neg" : ""
+                              className={`dfx-cal-actual-badge ${
+                                ev.surprise === "positive"
+                                  ? "pos"
+                                  : ev.surprise === "negative"
+                                  ? "neg"
+                                  : "neutral"
                               }`}
                             >
                               {ev.actual}
                             </span>
                           ) : (
-                            <span className="faint">—</span>
+                            <span className="dfx-cal-pending-dot" title="Pending release">
+                              —
+                            </span>
                           )}
                         </td>
                       </tr>
 
-                      {/* Expandable Details Row */}
+                      {/* Expandable Details Accordion */}
                       {isExpanded && (
-                        <tr>
-                          <td colSpan={9} style={{ padding: 0 }}>
-                            <div className="dfx-cal-details-row">
+                        <tr className="dfx-cal-details-row">
+                          <td colSpan={9}>
+                            <div className="dfx-cal-expanded-content">
                               <div className="dfx-cal-details-grid">
-                                {/* Left: Fundamental Insights */}
-                                <div className="dfx-cal-details-box">
-                                  <h5>What is this report?</h5>
-                                  <p>{ev.description}</p>
+                                {/* Left Box: Fundamental Rationale */}
+                                <div className="dfx-cal-detail-card">
+                                  <h4 className="dfx-cal-detail-heading">
+                                    <Zap size={14} className="text-cyan" />
+                                    Economic Context & Institutional Rationale
+                                  </h4>
+                                  <p className="dfx-cal-detail-p">{ev.description}</p>
 
-                                  <h5>Why Forex traders watch it:</h5>
-                                  <p>{ev.whyItMatters}</p>
+                                  <h5 className="dfx-cal-detail-subheading">Why Forex Traders Watch This:</h5>
+                                  <p className="dfx-cal-detail-p">{ev.whyItMatters}</p>
 
-                                  <div style={{ display: "flex", gap: 16, marginTop: 8 }}>
-                                    <div>
-                                      <span className="faint" style={{ fontSize: 11 }}>PREVIOUS</span>
-                                      <div style={{ fontWeight: 700, fontSize: 14 }}>{ev.previous}</div>
+                                  {/* Metric Summary Comparison */}
+                                  <div className="dfx-cal-metrics-row">
+                                    <div className="dfx-cal-metric-box">
+                                      <span className="metric-lbl">Previous</span>
+                                      <span className="metric-val">{ev.previous}</span>
                                     </div>
-                                    <div>
-                                      <span className="faint" style={{ fontSize: 11 }}>FORECAST</span>
-                                      <div style={{ fontWeight: 700, fontSize: 14 }}>{ev.forecast}</div>
+                                    <div className="dfx-cal-metric-box">
+                                      <span className="metric-lbl">Consensus Forecast</span>
+                                      <span className="metric-val">{ev.forecast}</span>
                                     </div>
-                                    <div>
-                                      <span className="faint" style={{ fontSize: 11 }}>ACTUAL RELEASE</span>
-                                      <div
-                                        style={{
-                                          fontWeight: 800,
-                                          fontSize: 14,
-                                          color:
-                                            ev.surprise === "positive"
-                                              ? "#16A34A"
-                                              : ev.surprise === "negative"
-                                                ? "#EF4444"
-                                                : "var(--text-1)",
-                                        }}
+                                    <div className="dfx-cal-metric-box highlight">
+                                      <span className="metric-lbl">Actual Result</span>
+                                      <span
+                                        className={`metric-val ${
+                                          ev.surprise === "positive"
+                                            ? "text-pos"
+                                            : ev.surprise === "negative"
+                                            ? "text-neg"
+                                            : ""
+                                        }`}
                                       >
                                         {ev.actual || "Pending release"}
-                                      </div>
+                                      </span>
                                     </div>
                                   </div>
                                 </div>
 
-                                {/* Right: Community Sentiment (Myfxbook-style) */}
+                                {/* Right Box: Retail Community Sentiment (Myfxbook Style) */}
                                 {ev.sentiment && (
                                   <div className="dfx-cal-sentiment-card">
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                      <span style={{ fontSize: 12, fontWeight: 700 }}>
-                                        Myfxbook Community Sentiment ({ev.sentiment.pair})
+                                    <div className="dfx-cal-sentiment-head">
+                                      <span className="sentiment-title">
+                                        Retail Sentiment ({ev.sentiment.pair})
                                       </span>
-                                      <span className="faint" style={{ fontSize: 11 }}>
-                                        {ev.sentiment.totalPositions} positions
+                                      <span className="sentiment-vol">
+                                        {ev.sentiment.totalPositions} live positions
                                       </span>
                                     </div>
 
-                                    <div className="dfx-cal-sentiment-bar-wrap">
+                                    <div className="dfx-cal-sentiment-track">
                                       <div
-                                        className="dfx-cal-sentiment-bar-long"
+                                        className="dfx-cal-sentiment-fill long"
                                         style={{ width: `${ev.sentiment.longPct}%` }}
+                                      />
+                                      <div
+                                        className="dfx-cal-sentiment-fill short"
+                                        style={{ width: `${ev.sentiment.shortPct}%` }}
                                       />
                                     </div>
 
                                     <div className="dfx-cal-sentiment-labels">
-                                      <span style={{ color: "#16A34A" }}>
-                                        Long: {ev.sentiment.longPct}%
-                                      </span>
-                                      <span style={{ color: "#EF4444" }}>
-                                        Short: {ev.sentiment.shortPct}%
-                                      </span>
+                                      <span className="lbl-long">Long: {ev.sentiment.longPct}%</span>
+                                      <span className="lbl-short">Short: {ev.sentiment.shortPct}%</span>
                                     </div>
 
-                                    <p className="faint" style={{ fontSize: 11.5, marginTop: 8, lineHeight: 1.4 }}>
-                                      Institutional positioning indicator derived from live retail trader sentiment on Myfxbook.
+                                    <p className="sentiment-hint">
+                                      Retail crowd positioning often serves as a contrarian indicator during high-volatility news events.
                                     </p>
                                   </div>
                                 )}
@@ -556,15 +831,14 @@ export function EconomicCalendar() {
                           </td>
                         </tr>
                       )}
-                    </React.Fragment>
+                    </Fragment>
                   );
                 })
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
-

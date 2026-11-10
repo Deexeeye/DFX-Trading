@@ -134,6 +134,6 @@ export function useActiveAccount() {
 export function useScopedTrades() {
   const q = useRows("trades");
   const [acct] = useActiveAccount();
-  const data = (q.data ?? []).filter((t) => acct === "all" || t.account_id === acct);
+  const data = (q.data ?? []).filter((t: any) => acct === "all" || t.account_id === acct);
   return { ...q, data };
 }

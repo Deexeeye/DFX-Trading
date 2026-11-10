@@ -110,7 +110,7 @@ export function NewDayModal({
         const updated = { ...p, [field]: val };
         // If account selection changed, sync balance and name
         if (field === "accountId") {
-          const match = accounts.find((a) => a.id === val);
+          const match = accounts.find((a: any) => a.id === val);
           if (match) {
             updated.accountName = match.name;
             updated.balance = Number(match.current_balance ?? 10000);
@@ -308,7 +308,7 @@ export function NewDayModal({
                           {accounts.length === 0 ? (
                             <option value="">Default Account</option>
                           ) : (
-                            accounts.map((a) => (
+                            accounts.map((a: any) => (
                               <option key={a.id} value={a.id}>
                                 {a.name} ({a.currency ?? "USD"})
                               </option>

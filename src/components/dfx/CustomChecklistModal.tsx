@@ -26,8 +26,8 @@ export function CustomChecklistModal({
   // Filter notes that belong to category "Checklist"
   const customChecklists = useMemo(() => {
     return allNotes
-      .filter((n) => n.category === "Checklist")
-      .map((n) =>
+      .filter((n: any) => n.category === "Checklist")
+      .map((n: any) =>
         parseChecklistFromNote({
           id: n.id,
           title: n.title,
@@ -91,7 +91,7 @@ export function CustomChecklistModal({
 
     // Duplicate name validation (case-insensitive)
     const duplicate = customChecklists.find(
-      (cl) => cl.name.toLowerCase() === trimmedName.toLowerCase() && cl.id !== editingId,
+      (cl: CustomChecklist) => cl.name.toLowerCase() === trimmedName.toLowerCase() && cl.id !== editingId,
     );
     if (duplicate) {
       toast.error(`A checklist named "${trimmedName}" already exists.`);
@@ -360,7 +360,7 @@ export function CustomChecklistModal({
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {customChecklists.map((cl) => {
+                {customChecklists.map((cl: CustomChecklist) => {
                   const isCurrent = currentChecklistId === cl.id;
                   return (
                     <div
@@ -454,7 +454,7 @@ export function CustomChecklistModal({
                           paddingLeft: 4,
                         }}
                       >
-                        {cl.items.map((it, idx) => (
+                        {cl.items.map((it: string, idx: number) => (
                           <div
                             key={idx}
                             className="faint"

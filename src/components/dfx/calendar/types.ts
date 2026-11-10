@@ -4,7 +4,7 @@ export type ImpactLevel = "All" | "High" | "Medium" | "Low";
 
 export type DateHorizon = "today" | "tomorrow" | "this_week" | "previous" | "all";
 
-export type EventStatus = "upcoming" | "live" | "completed";
+export type EventStatus = "upcoming" | "live" | "completed" | "recent";
 
 export interface CommunitySentiment {
   pair: string;
@@ -21,21 +21,22 @@ export interface EconomicEvent {
   flag: string;
   dateStr: string; // YYYY-MM-DD
   timeUtc: string; // HH:mm
-  datetimeUtc: string; // Full ISO string for timer calculations
+  datetimeUtc: string; // Full ISO string for timer calculations (e.g. 2026-11-10T13:30:00Z)
   impact: "High" | "Medium" | "Low";
   previous: string;
   forecast: string;
   actual: string | null;
   surprise: "positive" | "negative" | "neutral" | null;
-  unit?: string;
+  unit?: string | undefined;
   description: string;
   whyItMatters: string;
-  sentiment?: CommunitySentiment;
+  sentiment?: CommunitySentiment | undefined;
 }
 
 export interface CalendarTimezone {
   id: string;
   label: string;
-  offsetHours: number;
+  tzName?: string | undefined;
+  city?: string | undefined;
+  offsetHours?: number | undefined;
 }
-

@@ -877,7 +877,7 @@ export function MindMapEditor({ initialMap, onSave, onDelete, onBack }: MindMapE
                       onClick={() => {
                         const sizes: NodeFontSize[] = ["sm", "md", "lg", "xl"];
                         const nextIdx = ((sizes.indexOf(node.fontSize || "md") + 1) % sizes.length);
-                        updateSelectedNode({ fontSize: sizes[nextIdx] });
+                        updateSelectedNode({ fontSize: sizes[nextIdx] ?? "md" });
                       }}
                       title="Font Size"
                     >
@@ -891,7 +891,7 @@ export function MindMapEditor({ initialMap, onSave, onDelete, onBack }: MindMapE
                       onClick={() => {
                         const shapes: NodeShape[] = ["rounded", "rectangle", "pill", "diamond"];
                         const nextIdx = ((shapes.indexOf(node.shape || "rounded") + 1) % shapes.length);
-                        updateSelectedNode({ shape: shapes[nextIdx] });
+                        updateSelectedNode({ shape: shapes[nextIdx] ?? "rounded" });
                       }}
                       title="Node Shape"
                     >
@@ -905,7 +905,7 @@ export function MindMapEditor({ initialMap, onSave, onDelete, onBack }: MindMapE
                       onClick={() => {
                         const aligns: NodeTextAlign[] = ["left", "center", "right"];
                         const nextIdx = ((aligns.indexOf(node.textAlign || "center") + 1) % aligns.length);
-                        updateSelectedNode({ textAlign: aligns[nextIdx] });
+                        updateSelectedNode({ textAlign: aligns[nextIdx] ?? "center" });
                       }}
                       title="Align text"
                     >

@@ -79,8 +79,8 @@ export function TradeFormModal({ trade, onClose, totalExistingTrades = 0 }: Trad
   // Load custom checklists from Supabase notes table
   const customChecklists = useMemo(() => {
     return allNotes
-      .filter((n) => n.category === "Checklist")
-      .map((n) =>
+      .filter((n: any) => n.category === "Checklist")
+      .map((n: any) =>
         parseChecklistFromNote({
           id: n.id,
           title: n.title,
@@ -437,7 +437,7 @@ export function TradeFormModal({ trade, onClose, totalExistingTrades = 0 }: Trad
       setIsUploading(false);
 
       // Build historical checklist snapshot
-      const checklistItemsSnapshot = activeChecklist.items.map((itemText, idx) => ({
+      const checklistItemsSnapshot = activeChecklist.items.map((itemText: string, idx: number) => ({
         text: itemText,
         checked: Boolean(checkedRules[idx]),
       }));
@@ -465,7 +465,7 @@ export function TradeFormModal({ trade, onClose, totalExistingTrades = 0 }: Trad
       const serializedSnapshot = serializeTradeSnapshot(snapshot);
 
       // Calculate account percentage if linked
-      const acct = accounts.find((a) => a.id === accountId);
+      const acct = accounts.find((a: any) => a.id === accountId);
       const startingBal = acct ? Number(acct.starting_balance) : 0;
       const pnlPct = startingBal > 0 ? (effectivePnl / startingBal) * 100 : null;
 
@@ -908,7 +908,7 @@ export function TradeFormModal({ trade, onClose, totalExistingTrades = 0 }: Trad
 
                   {/* 5 Circular Checklist Items */}
                   <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    {activeChecklist.items.map((ruleText, idx) => {
+                    {activeChecklist.items.map((ruleText: string, idx: number) => {
                       const isChecked = Boolean(checkedRules[idx]);
                       return (
                         <div
@@ -1261,7 +1261,7 @@ export function TradeFormModal({ trade, onClose, totalExistingTrades = 0 }: Trad
                         }}
                       >
                         <option value="">No account linked</option>
-                        {accounts.map((a) => (
+                        {accounts.map((a: any) => (
                           <option key={a.id} value={a.id}>
                             {a.name} ({a.currency ?? "USD"}) · {money(Number(a.current_balance))}
                           </option>

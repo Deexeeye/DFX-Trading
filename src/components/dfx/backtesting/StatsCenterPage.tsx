@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   XCircle,
   BarChart3,
-  PieChart,
+  CircleDot,
   Calendar,
   Award,
 } from "lucide-react";
@@ -54,9 +54,9 @@ export function StatsCenterPage() {
     // By symbol
     const symbolMap: Record<string, { wins: number; losses: number }> = {};
     trades.forEach((t) => {
-      if (!symbolMap[t.symbol]) symbolMap[t.symbol] = { wins: 0, losses: 0 };
-      if (t.result === "WIN") symbolMap[t.symbol].wins++;
-      else symbolMap[t.symbol].losses++;
+      const entry = (symbolMap[t.symbol] ??= { wins: 0, losses: 0 });
+      if (t.result === "WIN") entry.wins++;
+      else entry.losses++;
     });
     const bySymbol: SymbolStat[] = Object.entries(symbolMap)
       .map(([symbol, { wins, losses }]) => ({
@@ -72,9 +72,9 @@ export function StatsCenterPage() {
     const scenarioMap: Record<string, { wins: number; losses: number }> = {};
     trades.forEach((t) => {
       const key = t.scenario || "Unknown";
-      if (!scenarioMap[key]) scenarioMap[key] = { wins: 0, losses: 0 };
-      if (t.result === "WIN") scenarioMap[key].wins++;
-      else scenarioMap[key].losses++;
+      const entry = (scenarioMap[key] ??= { wins: 0, losses: 0 });
+      if (t.result === "WIN") entry.wins++;
+      else entry.losses++;
     });
     const byScenario: ScenarioStat[] = Object.entries(scenarioMap)
       .map(([scenario, { wins, losses }]) => ({
@@ -114,7 +114,9 @@ export function StatsCenterPage() {
     });
     if (sorted.length > 0) {
       const last = sorted[sorted.length - 1];
-      currentStreak = last.result === "WIN" ? winStreak : -lossStreak;
+      if (last) {
+        currentStreak = last.result === "WIN" ? winStreak : -lossStreak;
+      }
     }
 
     // Most recent 10 trades for recent performance
@@ -231,7 +233,7 @@ export function StatsCenterPage() {
       {/* Win/Loss Bar */}
       <div className="stats-section-card">
         <div className="stats-section-title">
-          <PieChart size={16} />
+          <CircleDot size={16} />
           Win / Loss Ratio
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>

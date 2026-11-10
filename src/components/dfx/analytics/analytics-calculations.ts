@@ -305,12 +305,12 @@ export function computeWeekdayPerformance(trades: Trade[]): WeekdayPoint[] {
   trades.forEach((t) => {
     if (!t.trade_date) return;
     const [y, m, d] = t.trade_date.split("-").map(Number);
-    const dateObj = new Date(y, (m || 1) - 1, d || 1);
+    const dateObj = new Date(y ?? 2026, (m || 1) - 1, d || 1);
     const dayIdx = dateObj.getDay(); // 0 is Sun, 1 is Mon ... 6 is Sat
     const dayMap = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const dayName = dayMap[dayIdx];
 
-    if (map.has(dayName)) {
+    if (dayName && map.has(dayName)) {
       const entry = map.get(dayName)!;
       const pnl = Number(t.pnl ?? 0);
       entry.pnl += pnl;
@@ -429,7 +429,7 @@ export function computeRiskRewardBins(trades: Trade[]): RiskRewardBinPoint[] {
 
   trades.forEach((t) => {
     const rr = t.risk_reward_ratio != null ? Number(t.risk_reward_ratio) : calcRR(t) ?? 1.5;
-    const matchedBin = bins.find((b) => b.check(rr)) || bins[1];
+    const matchedBin = bins.find((b) => b.check(rr)) ?? bins[1] ?? bins[0]!;
     const entry = map.get(matchedBin.label)!;
     entry.count += 1;
     entry.pnl += Number(t.pnl ?? 0);
@@ -490,7 +490,7 @@ export function computePayoutFirms(
       {
         firm: "Funded Account",
         amount: totalPayouts || 0,
-        color: firmColors[0],
+        color: firmColors[0] ?? "#18C6B0",
       },
     ];
   }
@@ -519,7 +519,7 @@ export function computePayoutFirms(
       result.push({
         firm,
         amount,
-        color: firmColors[colorIdx % firmColors.length],
+        color: firmColors[colorIdx % firmColors.length] ?? "#657BFF",
       });
       colorIdx += 1;
     }
@@ -527,7 +527,7 @@ export function computePayoutFirms(
 
   return result.length > 0
     ? result
-    : [{ firm: "FTMO Pro", amount: totalPayouts, color: firmColors[0] }];
+    : [{ firm: "FTMO Pro", amount: totalPayouts, color: firmColors[0] ?? "#18C6B0" }];
 }
 
 export function computeMonthlyPnl(trades: Trade[]): MonthlyPnlPoint[] {
