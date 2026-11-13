@@ -1050,11 +1050,11 @@ html.light .btn-ghost:hover {
   height: 100vh;
   height: 100dvh;
   flex-shrink: 0;
-  background: var(--sidebar-bg);
+  background: #f8fafc;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border-right: 1px solid var(--border);
-  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.06);
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.04);
   padding: 18px 14px 16px;
   display: flex;
   flex-direction: column;
@@ -1066,16 +1066,67 @@ html.light .btn-ghost:hover {
 
 [data-theme="light"] .sidebar,
 html.light .sidebar {
-  background: #FEFEFA;
+  background: #f8fafc;
   border-right: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.06);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.04);
 }
 
 [data-theme="dark"] .sidebar,
 .dark .sidebar {
-  background: #0F172A;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.04);
+  background: #f8fafc;
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .sidebar .side-link,
+.dark .sidebar .side-link {
+  color: #334155;
+}
+
+[data-theme="dark"] .sidebar .side-link svg,
+.dark .sidebar .side-link svg {
+  color: #475569;
+}
+
+[data-theme="dark"] .sidebar .side-label,
+.dark .sidebar .side-label {
+  color: #64748b;
+}
+
+[data-theme="dark"] .sidebar .logo-word,
+.dark .sidebar .logo-word {
+  color: #0f172a;
+}
+
+[data-theme="dark"] .sidebar .sidebar-brand-wrap,
+.dark .sidebar .sidebar-brand-wrap {
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .sidebar .side-user-container,
+.dark .sidebar .side-user-container {
+  border-top-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .sidebar .side-user,
+.dark .sidebar .side-user {
+  background: #ffffff;
+  border-color: rgba(226, 232, 240, 0.9);
+}
+
+[data-theme="dark"] .sidebar .side-user-name,
+.dark .sidebar .side-user-name {
+  color: #0f172a;
+}
+
+[data-theme="dark"] .sidebar .side-user-plan,
+.dark .sidebar .side-user-plan {
+  color: #64748b;
+}
+
+[data-theme="dark"] .sidebar .side-user-toggle,
+.dark .sidebar .side-user-toggle {
+  color: #64748b;
 }
 
 .sidebar::before {
@@ -1231,24 +1282,26 @@ html.light .sidebar-brand-wrap {
   color: var(--hover-primary);
 }
 
-/* Selected item: translucent white background, soft shadow, rounded corners, slim DFX-colored accent on left edge */
+/* Selected item: white background, soft shadow, rounded corners, slim DFX-colored accent on left edge */
 .side-link.active {
-  background: rgba(255, 255, 255, 0.94);
+  background: #ffffff;
   color: #0f172a;
   font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(0, 0, 0, 0.06);
   box-shadow:
-    0 4px 14px -2px rgba(15, 23, 42, 0.07),
-    0 1px 3px rgba(0, 0, 0, 0.03);
+    0 2px 8px -1px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.04);
   transform: none;
 }
 
 [data-theme="dark"] .side-link.active,
 .dark .side-link.active {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.35);
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(0, 0, 0, 0.06);
+  box-shadow:
+    0 2px 8px -1px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .side-link.active::before {
@@ -1270,7 +1323,7 @@ html.light .sidebar-brand-wrap {
 
 [data-theme="dark"] .side-link.active svg,
 .dark .side-link.active svg {
-  color: #ffffff;
+  color: #0f172a;
 }
 
 .side-link .side-link-arrow {
