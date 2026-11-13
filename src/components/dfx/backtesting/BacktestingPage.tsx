@@ -2,7 +2,6 @@ import React, { useMemo, useState, useEffect } from "react";
 import {
   LayoutGrid,
   Calendar,
-  CheckCircle2,
   LineChart,
   Plus,
   Search,
@@ -10,8 +9,6 @@ import {
   Trash2,
   Edit2,
   Eye,
-  TrendingUp,
-  TrendingDown,
 } from "lucide-react";
 import "./backtesting.css";
 import type { BacktestFilter, BacktestSummaryStats, BacktestTrade } from "./types";

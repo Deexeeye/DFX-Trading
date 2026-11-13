@@ -14,7 +14,6 @@ import {
   Flame,
   Plus,
   BarChart3,
-  Percent,
 } from "lucide-react";
 import "./backtesting.css";
 import type { BacktestTrade } from "./types";
