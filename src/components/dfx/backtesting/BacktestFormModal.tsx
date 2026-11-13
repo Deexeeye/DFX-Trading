@@ -59,6 +59,12 @@ export function BacktestFormModal({
   const [tpPips, setTpPips] = useState<string>(
     initialTrade?.tp_pips != null ? String(initialTrade.tp_pips) : "30",
   );
+  const [entryPrice, setEntryPrice] = useState<string>(
+    initialTrade?.entry_price != null ? String(initialTrade.entry_price) : "",
+  );
+  const [exitPrice, setExitPrice] = useState<string>(
+    initialTrade?.exit_price != null ? String(initialTrade.exit_price) : "",
+  );
 
   // Checklist items
   const [checklistItems, setChecklistItems] = useState<ChecklistItem[]>(() => {
@@ -100,6 +106,8 @@ export function BacktestFormModal({
         setScenario(initialTrade.scenario);
         setSlPips(initialTrade.sl_pips != null ? String(initialTrade.sl_pips) : "");
         setTpPips(initialTrade.tp_pips != null ? String(initialTrade.tp_pips) : "");
+        setEntryPrice(initialTrade.entry_price != null ? String(initialTrade.entry_price) : "");
+        setExitPrice(initialTrade.exit_price != null ? String(initialTrade.exit_price) : "");
         setChecklistItems(initialTrade.checklist_items);
         setSelectedChecklistId(initialTrade.checklist_id);
         setChart5UrlInput(initialTrade.chart_5min_url || "");
@@ -116,6 +124,8 @@ export function BacktestFormModal({
         setScenario("S1");
         setSlPips("15");
         setTpPips("30");
+        setEntryPrice("");
+        setExitPrice("");
         const ch = availableChecklists[0] || DEFAULT_CHECKLISTS[0];
         const checklistId = ch?.id || "default";
         const checklistItemsList = ch?.items || [];
@@ -256,6 +266,8 @@ export function BacktestFormModal({
         symbol: symbol.toUpperCase(),
         direction,
         scenario,
+        entry_price: entryPrice ? parseFloat(entryPrice) : null,
+        exit_price: exitPrice ? parseFloat(exitPrice) : null,
         sl_pips: slPips ? parseFloat(slPips) : null,
         tp_pips: tpPips ? parseFloat(tpPips) : null,
         checklist_id: selectedChecklistId,
@@ -417,6 +429,28 @@ export function BacktestFormModal({
                   placeholder="TP: 30"
                   value={tpPips}
                   onChange={(e) => setTpPips(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="new-account-field">
+              <label className="new-account-label">Entry / Exit Price (Optional)</label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <input
+                  type="number"
+                  step="any"
+                  className="new-account-input mono"
+                  placeholder="Entry Price"
+                  value={entryPrice}
+                  onChange={(e) => setEntryPrice(e.target.value)}
+                />
+                <input
+                  type="number"
+                  step="any"
+                  className="new-account-input mono"
+                  placeholder="Exit Price"
+                  value={exitPrice}
+                  onChange={(e) => setExitPrice(e.target.value)}
                 />
               </div>
             </div>

@@ -21,6 +21,8 @@ export interface BacktestTrade {
   symbol: string;
   direction: TradeDirection;
   scenario: string;
+  entry_price?: number | null | undefined;
+  exit_price?: number | null | undefined;
   sl_pips: number | null;
   tp_pips: number | null;
   checklist_id: string;

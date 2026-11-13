@@ -1,14 +1,17 @@
 import React, { useMemo, useState, useEffect } from "react";
 import {
-  Activity,
+  LayoutGrid,
   Calendar,
   CheckCircle2,
   LineChart,
   Plus,
   Search,
-  Target,
-  TrendingDown,
+  BookOpen,
+  Trash2,
+  Edit2,
+  Eye,
   TrendingUp,
+  TrendingDown,
 } from "lucide-react";
 import "./backtesting.css";
 import type { BacktestFilter, BacktestSummaryStats, BacktestTrade } from "./types";
@@ -35,6 +38,16 @@ export function BacktestingPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<BacktestTrade | null>(null);
   const [selectedTrade, setSelectedTrade] = useState<BacktestTrade | null>(null);
+
+  // Dynamic session date
+  const sessionDateFormatted = useMemo(() => {
+    return new Date().toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }, []);
 
   // Reload trades when storage updates or userId changes
   useEffect(() => {
@@ -75,8 +88,8 @@ export function BacktestingPage() {
         const q = searchQuery.toLowerCase();
         const matchesSymbol = t.symbol.toLowerCase().includes(q);
         const matchesNumber = `#${t.trade_number}`.includes(q) || String(t.trade_number) === q;
-        const matchesScenario = t.scenario.toLowerCase().includes(q);
-        const matchesNotes = t.notes?.toLowerCase().includes(q);
+        const matchesScenario = t.scenario ? t.scenario.toLowerCase().includes(q) : false;
+        const matchesNotes = t.notes ? t.notes.toLowerCase().includes(q) : false;
         return matchesSymbol || matchesNumber || matchesScenario || matchesNotes;
       }
 
@@ -104,26 +117,41 @@ export function BacktestingPage() {
   };
 
   const handleDeleteTrade = async (id: string) => {
-    await deleteBacktestTrade(id, userId);
-    setTrades(loadStoredBacktests(userId));
+    if (window.confirm("Are you sure you want to delete this backtest record?")) {
+      await deleteBacktestTrade(id, userId);
+      setTrades(loadStoredBacktests(userId));
+      if (selectedTrade?.id === id) {
+        setSelectedTrade(null);
+      }
+    }
   };
 
   return (
     <div className="dfx-backtest-page">
-      {/* 1. Page Header */}
-      <div className="dfx-backtest-header">
-        <h1 className="dfx-backtest-title">Backtested Trades</h1>
-        <p className="dfx-backtest-desc">
-          Review every backtested trade with full execution context.
-        </p>
+      {/* 1. Header Section with Session Date Card */}
+      <div className="dfx-statscenter-header-row">
+        <div className="dfx-statscenter-header-info">
+          <h1 className="dfx-backtest-title">Backtested Trades</h1>
+          <p className="dfx-backtest-desc">
+            Review every backtested trade with full execution context.
+          </p>
+        </div>
+
+        <div className="dfx-session-date-card">
+          <Calendar size={16} className="dfx-session-date-icon" />
+          <div className="dfx-session-date-text">
+            <span className="dfx-session-date-label">Session Date</span>
+            <span className="dfx-session-date-val">{sessionDateFormatted}</span>
+          </div>
+        </div>
       </div>
 
-      {/* 2. Backtesting Summary Card (Screenshot 1) */}
+      {/* 2. Horizontal Backtested Trades Summary Card */}
       <div className="dfx-backtest-summary-card">
         <div className="dfx-summary-left">
           <div className="dfx-summary-title-group">
             <div className="dfx-summary-icon">
-              <Target size={18} />
+              <LayoutGrid size={18} />
             </div>
             <h2 className="dfx-summary-heading">Backtested Trades</h2>
           </div>
@@ -135,18 +163,13 @@ export function BacktestingPage() {
             </div>
 
             <div className="dfx-metric-item">
-              <span className="dfx-metric-label-win">Wins</span>
+              <span className="dfx-metric-label-win">Total Wins</span>
               <span className="dfx-metric-val win mono">{stats.winningTrades}</span>
             </div>
 
             <div className="dfx-metric-item">
-              <span className="dfx-metric-label-loss">Losses</span>
+              <span className="dfx-metric-label-loss">Total Losses</span>
               <span className="dfx-metric-val loss mono">{stats.losingTrades}</span>
-            </div>
-
-            <div className="dfx-metric-item">
-              <span className="dfx-metric-label">Win Rate</span>
-              <span className="dfx-metric-val rate mono">{stats.winRate}%</span>
             </div>
           </div>
         </div>
@@ -156,11 +179,11 @@ export function BacktestingPage() {
           className="dfx-btn-add-backtest"
           onClick={handleOpenAddForm}
         >
-          <Plus size={14} /> Add Backtest
+          <Plus size={15} /> Add Backtest
         </button>
       </div>
 
-      {/* 3. Filter and Search Row */}
+      {/* 3. Filter and Search Section */}
       <div className="dfx-backtest-filters-row">
         <div className="dfx-filter-pills">
           <button
@@ -187,67 +210,50 @@ export function BacktestingPage() {
         </div>
 
         <div className="dfx-backtest-search-box">
-          <Search size={16} color="var(--text-2, #6B7280)" />
+          <Search size={16} color="var(--text-3, #94A3B8)" />
           <input
             type="text"
-            placeholder="Search symbol, trade number, notes..."
+            placeholder="Search symbol, trade #, notes..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
       </div>
 
-      {/* 4. Trade Cards Grid (Screenshot 1) */}
+      {/* 4. Records or Empty State */}
       {filteredTrades.length === 0 ? (
-        <div
-          className="panel"
-          style={{
-            textAlign: "center",
-            padding: "54px 24px",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 14,
-          }}
-        >
-          <div
-            style={{
-              width: 54,
-              height: 54,
-              borderRadius: "50%",
-              background: "rgba(255, 106, 0, 0.1)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#FF6A00",
-            }}
-          >
-            <LineChart size={28} />
+        <div className="dfx-backtest-empty-card">
+          <div className="dfx-empty-icon-gradient-wrap">
+            <BookOpen size={28} className="dfx-empty-book-icon" />
           </div>
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-            {searchQuery ? "No matching backtests found" : "No backtested trades yet"}
+
+          <h3 className="dfx-empty-heading">
+            {trades.length === 0 ? "No backtests yet." : "No matching backtests found."}
           </h3>
-          <p style={{ margin: 0, color: "var(--text-2, #6B7280)", fontSize: 14, maxWidth: 380 }}>
-            {searchQuery
-              ? "Try adjusting your search query or switching filters to see more trades."
-              : "Start recording your simulation sessions to build edge and track rule discipline."}
+
+          <p className="dfx-empty-desc">
+            {trades.length === 0
+              ? "Diwaan geli backtest-yadaada — kor u qaad win/loss-kaaga oo aragti horumar-ka."
+              : "Try adjusting your search query or switching filters to see more trades."}
           </p>
-          {!searchQuery && (
-            <button
-              type="button"
-              className="dfx-btn-add-backtest"
-              onClick={handleOpenAddForm}
-              style={{ marginTop: 8 }}
-            >
-              <Plus size={16} /> Add First Backtest
-            </button>
-          )}
+
+          <button
+            type="button"
+            className="dfx-btn-add-backtest"
+            onClick={handleOpenAddForm}
+            style={{ marginTop: 6 }}
+          >
+            <Plus size={15} /> Add your first backtest
+          </button>
         </div>
       ) : (
         <div className="dfx-backtest-cards-grid">
           {filteredTrades.map((t) => {
             const thumbnail = t.chart_5min_url || t.chart_15min_url;
-            const completedCount = t.checklist_items.filter((i) => i.completed).length;
+            const completedCount = t.checklist_items
+              ? t.checklist_items.filter((i) => i.completed).length
+              : 0;
+            const totalCount = t.checklist_items ? t.checklist_items.length : 0;
 
             return (
               <div
@@ -286,20 +292,70 @@ export function BacktestingPage() {
                       <span className={`dfx-badge-dir ${t.direction.toLowerCase()}`}>
                         {t.direction}
                       </span>
-                      <span className="dfx-badge-scenario">{t.scenario}</span>
+                      {t.scenario && (
+                        <span className="dfx-badge-scenario">{t.scenario}</span>
+                      )}
                     </div>
+                  </div>
+
+                  {/* Prices & Parameters Row */}
+                  <div className="dfx-trade-card-prices-row mono">
+                    {t.entry_price != null && (
+                      <span className="dfx-price-tag">
+                        Entry: <strong>{t.entry_price}</strong>
+                      </span>
+                    )}
+                    {t.exit_price != null && (
+                      <span className="dfx-price-tag">
+                        Exit: <strong>{t.exit_price}</strong>
+                      </span>
+                    )}
+                    <span className="dfx-price-tag">
+                      SL: {t.sl_pips != null ? `${t.sl_pips}p` : "—"} | TP:{" "}
+                      {t.tp_pips != null ? `${t.tp_pips}p` : "—"}
+                    </span>
                   </div>
 
                   <div className="dfx-trade-card-meta">
                     <span className="dfx-trade-card-date mono">
                       <Calendar size={12} /> {t.trade_date}
                     </span>
-                    <span className="dfx-trade-card-checklist-pill">
-                      {completedCount}/{t.checklist_items.length} Confirmations
-                    </span>
+                    {totalCount > 0 && (
+                      <span className="dfx-trade-card-checklist-pill">
+                        {completedCount}/{totalCount} Confirmations
+                      </span>
+                    )}
                   </div>
 
                   {t.notes && <p className="dfx-trade-card-notes">{t.notes}</p>}
+
+                  {/* Card Actions Footer */}
+                  <div className="dfx-trade-card-footer" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="dfx-card-action-btn view"
+                      onClick={() => setSelectedTrade(t)}
+                      title="View Details"
+                    >
+                      <Eye size={13} /> View
+                    </button>
+                    <button
+                      type="button"
+                      className="dfx-card-action-btn edit"
+                      onClick={() => handleEditTrade(t)}
+                      title="Edit Backtest"
+                    >
+                      <Edit2 size={13} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="dfx-card-action-btn delete"
+                      onClick={() => handleDeleteTrade(t.id)}
+                      title="Delete Backtest"
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -307,7 +363,7 @@ export function BacktestingPage() {
         </div>
       )}
 
-      {/* 5. Add / Edit Form Modal (Screenshot 2) */}
+      {/* 5. Add / Edit Form Modal */}
       <BacktestFormModal
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
@@ -327,4 +383,3 @@ export function BacktestingPage() {
     </div>
   );
 }
-

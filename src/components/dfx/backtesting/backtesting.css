@@ -945,3 +945,589 @@
   box-sizing: border-box;
   animation: modalScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+
+/* ==========================================================================
+   STATISTICS CENTER & BACKTESTED TRADES ENHANCED STYLING
+   ========================================================================== */
+
+/* Header Row with Session Date */
+.dfx-statscenter-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 2px;
+}
+
+.dfx-statscenter-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dfx-session-date-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 12px;
+  padding: 8px 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .dfx-session-date-card,
+.dark .dfx-session-date-card {
+  background: var(--card-bg, rgba(15, 23, 42, 0.7));
+  border-color: var(--card-border, rgba(255, 255, 255, 0.09));
+}
+
+.dfx-session-date-icon {
+  color: var(--accent-orange, #FF6A00);
+  flex-shrink: 0;
+}
+
+.dfx-session-date-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dfx-session-date-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-2, #6B7280);
+}
+
+.dfx-session-date-val {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-1, #111827);
+  font-family: inherit;
+}
+
+/* Exactly 8 Statistics Cards in a 4-Column Grid */
+.dfx-stats-eight-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+@media (max-width: 1024px) {
+  .dfx-stats-eight-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .dfx-stats-eight-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dfx-stat-box {
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dfx-stat-box:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .dfx-stat-box,
+.dark .dfx-stat-box {
+  background: var(--card-bg, rgba(15, 23, 42, 0.72));
+  border-color: var(--card-border, rgba(255, 255, 255, 0.09));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.dfx-stat-box-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dfx-stat-icon-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dfx-stat-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2, #6B7280);
+}
+
+.dfx-stat-value {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-1, #111827);
+  line-height: 1.2;
+}
+
+[data-theme="dark"] .dfx-stat-value,
+.dark .dfx-stat-value {
+  color: var(--text-1, #F3F5F9);
+}
+
+.dfx-stat-subtext {
+  font-size: 11.5px;
+  color: var(--text-3, #94A3B8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Win / Loss Distribution Large Card */
+.dfx-statscenter-chart-card {
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 16px;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .dfx-statscenter-chart-card,
+.dark .dfx-statscenter-chart-card {
+  background: var(--card-bg, rgba(15, 23, 42, 0.72));
+  border-color: var(--card-border, rgba(255, 255, 255, 0.09));
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.dfx-statscenter-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.dfx-statscenter-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dfx-statscenter-title-icon {
+  color: var(--accent-orange, #FF6A00);
+}
+
+.dfx-statscenter-heading {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text-1, #111827);
+}
+
+[data-theme="dark"] .dfx-statscenter-heading,
+.dark .dfx-statscenter-heading {
+  color: var(--text-1, #F3F5F9);
+}
+
+.dfx-statscenter-pill-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(255, 106, 0, 0.1);
+  color: var(--accent-orange, #FF6A00);
+  border: 1px solid rgba(255, 106, 0, 0.25);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.dfx-statscenter-empty-chart {
+  padding: 48px 20px;
+  text-align: center;
+}
+
+.dfx-statscenter-empty-msg {
+  font-size: 14px;
+  color: var(--text-2, #6B7280);
+  margin: 0;
+}
+
+.dfx-statscenter-chart-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dfx-distribution-bar-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dfx-distribution-legend {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 13px;
+}
+
+.dfx-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dfx-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.dfx-legend-dot.win {
+  background: #10B981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+}
+
+.dfx-legend-dot.loss {
+  background: #EF4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+}
+
+.dfx-legend-text {
+  color: var(--text-1, #111827);
+}
+
+[data-theme="dark"] .dfx-legend-text,
+.dark .dfx-legend-text {
+  color: var(--text-1, #F3F5F9);
+}
+
+.dfx-wl-progress-track {
+  display: flex;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.05);
+  gap: 2px;
+}
+
+[data-theme="dark"] .dfx-wl-progress-track,
+.dark .dfx-wl-progress-track {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dfx-wl-progress-bar.win {
+  background: #10B981;
+  transition: width 0.4s ease;
+}
+
+.dfx-wl-progress-bar.loss {
+  background: #EF4444;
+  transition: width 0.4s ease;
+}
+
+.dfx-statscenter-breakdown-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .dfx-statscenter-breakdown-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dfx-breakdown-subcard {
+  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-theme="dark"] .dfx-breakdown-subcard,
+.dark .dfx-breakdown-subcard {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--card-border, rgba(255, 255, 255, 0.08));
+}
+
+.dfx-breakdown-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dfx-breakdown-rate {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-1, #111827);
+}
+
+[data-theme="dark"] .dfx-breakdown-rate,
+.dark .dfx-breakdown-rate {
+  color: var(--text-1, #F3F5F9);
+}
+
+.dfx-breakdown-counts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.dfx-mini-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+
+[data-theme="dark"] .dfx-mini-track,
+.dark .dfx-mini-track {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dfx-mini-fill.win {
+  height: 100%;
+  background: #10B981;
+}
+
+.dfx-mini-fill.loss {
+  height: 100%;
+  background: #EF4444;
+}
+
+.dfx-symbols-breakdown-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.dfx-symbols-breakdown-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-2, #6B7280);
+  margin: 0;
+}
+
+.dfx-symbols-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dfx-symbol-chip-box {
+  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 10px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-theme="dark"] .dfx-symbol-chip-box,
+.dark .dfx-symbol-chip-box {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--card-border, rgba(255, 255, 255, 0.08));
+}
+
+.dfx-symbol-chip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dfx-symbol-chip-body {
+  font-size: 11px;
+}
+
+/* Bottom Action Card */
+.dfx-statscenter-bottom-card {
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 16px;
+  padding: 18px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .dfx-statscenter-bottom-card,
+.dark .dfx-statscenter-bottom-card {
+  background: var(--card-bg, rgba(15, 23, 42, 0.72));
+  border-color: var(--card-border, rgba(255, 255, 255, 0.09));
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.dfx-statscenter-bottom-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dfx-statscenter-bottom-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text-1, #111827);
+}
+
+[data-theme="dark"] .dfx-statscenter-bottom-title,
+.dark .dfx-statscenter-bottom-title {
+  color: var(--text-1, #F3F5F9);
+}
+
+.dfx-statscenter-bottom-desc {
+  font-size: 13px;
+  color: var(--text-2, #6B7280);
+  margin: 0;
+}
+
+/* Backtested Trades Empty Card */
+.dfx-backtest-empty-card {
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border, #E5E7EB);
+  border-radius: 20px;
+  padding: 60px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  box-shadow: 0 4px 24px -4px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="dark"] .dfx-backtest-empty-card,
+.dark .dfx-backtest-empty-card {
+  background: var(--card-bg, rgba(15, 23, 42, 0.72));
+  border-color: var(--card-border, rgba(255, 255, 255, 0.09));
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+.dfx-empty-icon-gradient-wrap {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--grad-flame, linear-gradient(135deg, #FF7A18, #FF3D00, #FF006E));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  box-shadow: 0 8px 24px rgba(255, 61, 0, 0.35);
+}
+
+.dfx-empty-heading {
+  font-size: 18px;
+  font-weight: 800;
+  margin: 0;
+  color: var(--text-1, #111827);
+}
+
+[data-theme="dark"] .dfx-empty-heading,
+.dark .dfx-empty-heading {
+  color: var(--text-1, #F3F5F9);
+}
+
+.dfx-empty-desc {
+  font-size: 13.5px;
+  color: var(--text-2, #6B7280);
+  margin: 0;
+  max-width: 440px;
+  line-height: 1.5;
+}
+
+/* Prices & Parameters Row on Cards */
+.dfx-trade-card-prices-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-2, #6B7280);
+}
+
+.dfx-price-tag {
+  background: rgba(0, 0, 0, 0.03);
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border, #E5E7EB);
+}
+
+[data-theme="dark"] .dfx-price-tag,
+.dark .dfx-price-tag {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--text-2, #9AA6B8);
+}
+
+/* Card Actions Footer */
+.dfx-trade-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border, #E5E7EB);
+}
+
+[data-theme="dark"] .dfx-trade-card-footer,
+.dark .dfx-trade-card-footer {
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+
+.dfx-card-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  color: var(--text-2, #6B7280);
+}
+
+.dfx-card-action-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-1, #111827);
+}
+
+[data-theme="dark"] .dfx-card-action-btn:hover,
+.dark .dfx-card-action-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+}
+
+.dfx-card-action-btn.delete:hover {
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.1);
+}

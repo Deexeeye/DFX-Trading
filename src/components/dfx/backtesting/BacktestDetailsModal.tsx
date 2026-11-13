@@ -139,6 +139,16 @@ export function BacktestDetailsModal({
               </div>
             </div>
 
+            {(trade.entry_price != null || trade.exit_price != null) && (
+              <div>
+                <span className="dfx-metric-label">Entry / Exit</span>
+                <div style={{ marginTop: 4, fontSize: 13, fontWeight: 700 }} className="mono">
+                  {trade.entry_price != null ? trade.entry_price : "—"} →{" "}
+                  {trade.exit_price != null ? trade.exit_price : "—"}
+                </div>
+              </div>
+            )}
+
             <div>
               <span className="dfx-metric-label">Checklist Score</span>
               <div

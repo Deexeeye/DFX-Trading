@@ -53,11 +53,16 @@ const main = [
   { to: "/notebook", label: "Notebook", icon: PenLine },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
 ] as const;
+
+const backtestedArea = [
+  { to: "/backtesting", label: "Backtested Trades", icon: LayoutGrid },
+  { to: "/statistics-center", label: "Statistics Center", icon: BarChart3 },
+] as const;
+
 const tools = [
   { to: "/calendar", label: "Economic Calendar", icon: Globe },
   { to: "/calculator", label: "Position Calculator", icon: Calculator },
   { to: "/coupons", label: "Coupons", icon: Tag },
-  { to: "/backtesting", label: "Backtesting", icon: LineChart },
   { to: "/payouts", label: "Payouts", icon: CreditCard },
 ] as const;
 
@@ -108,7 +113,7 @@ function Sidebar({ drawer, onNav }: { drawer?: boolean; onNav?: () => void }) {
     };
   }, [menuOpen]);
 
-  const link = (l: (typeof main)[number] | (typeof tools)[number]) => (
+  const link = (l: (typeof main)[number] | (typeof backtestedArea)[number] | (typeof tools)[number]) => (
     <Link
       key={l.to}
       to={l.to}
@@ -135,6 +140,11 @@ function Sidebar({ drawer, onNav }: { drawer?: boolean; onNav?: () => void }) {
         <div className="sidebar-nav-scroll">
           <div className="side-group">
             {main.map(link)}
+          </div>
+
+          <div className="side-label">BACKTESTED AREA</div>
+          <div className="side-group">
+            {backtestedArea.map(link)}
           </div>
 
           <div className="side-label">TOOLS</div>

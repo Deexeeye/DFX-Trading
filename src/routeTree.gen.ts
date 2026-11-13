@@ -25,6 +25,7 @@ import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedNotebookRouteImport } from './routes/_authenticated/notebook'
 import { Route as AuthenticatedPayoutsRouteImport } from './routes/_authenticated/payouts'
 import { Route as AuthenticatedPortfolioRouteImport } from './routes/_authenticated/portfolio'
+import { Route as AuthenticatedStatisticsCenterRouteImport } from './routes/_authenticated/statistics-center'
 import { Route as AuthenticatedTradesRouteImport } from './routes/_authenticated/trades'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 
@@ -108,6 +109,12 @@ const AuthenticatedPortfolioRoute = AuthenticatedPortfolioRouteImport.update({
   path: '/portfolio',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStatisticsCenterRoute =
+  AuthenticatedStatisticsCenterRouteImport.update({
+    id: '/statistics-center',
+    path: '/statistics-center',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTradesRoute = AuthenticatedTradesRouteImport.update({
   id: '/trades',
   path: '/trades',
@@ -135,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/notebook': typeof AuthenticatedNotebookRoute
   '/payouts': typeof AuthenticatedPayoutsRoute
   '/portfolio': typeof AuthenticatedPortfolioRoute
+  '/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -154,6 +162,7 @@ export interface FileRoutesByTo {
   '/notebook': typeof AuthenticatedNotebookRoute
   '/payouts': typeof AuthenticatedPayoutsRoute
   '/portfolio': typeof AuthenticatedPortfolioRoute
+  '/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -175,6 +184,7 @@ export interface FileRoutesById {
   '/_authenticated/notebook': typeof AuthenticatedNotebookRoute
   '/_authenticated/payouts': typeof AuthenticatedPayoutsRoute
   '/_authenticated/portfolio': typeof AuthenticatedPortfolioRoute
+  '/_authenticated/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/_authenticated/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/notebook'
     | '/payouts'
     | '/portfolio'
+    | '/statistics-center'
     | '/trades'
     | '/auth/callback'
   fileRoutesByTo: FileRoutesByTo
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/notebook'
     | '/payouts'
     | '/portfolio'
+    | '/statistics-center'
     | '/trades'
     | '/auth/callback'
   id:
@@ -235,6 +247,7 @@ export interface FileRouteTypes {
     | '/_authenticated/notebook'
     | '/_authenticated/payouts'
     | '/_authenticated/portfolio'
+    | '/_authenticated/statistics-center'
     | '/_authenticated/trades'
     | '/auth/callback'
   fileRoutesById: FileRoutesById
@@ -362,6 +375,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPortfolioRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/statistics-center': {
+      id: '/_authenticated/statistics-center'
+      path: '/statistics-center'
+      fullPath: '/statistics-center'
+      preLoaderRoute: typeof AuthenticatedStatisticsCenterRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/trades': {
       id: '/_authenticated/trades'
       path: '/trades'
@@ -390,6 +410,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedNotebookRoute: typeof AuthenticatedNotebookRoute
   AuthenticatedPayoutsRoute: typeof AuthenticatedPayoutsRoute
   AuthenticatedPortfolioRoute: typeof AuthenticatedPortfolioRoute
+  AuthenticatedStatisticsCenterRoute: typeof AuthenticatedStatisticsCenterRoute
   AuthenticatedTradesRoute: typeof AuthenticatedTradesRoute
 }
 
@@ -404,6 +425,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedNotebookRoute: AuthenticatedNotebookRoute,
   AuthenticatedPayoutsRoute: AuthenticatedPayoutsRoute,
   AuthenticatedPortfolioRoute: AuthenticatedPortfolioRoute,
+  AuthenticatedStatisticsCenterRoute: AuthenticatedStatisticsCenterRoute,
   AuthenticatedTradesRoute: AuthenticatedTradesRoute,
 }
 
