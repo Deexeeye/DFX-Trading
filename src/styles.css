@@ -1064,6 +1064,7 @@ html.light .btn-ghost:hover {
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
+/* Sidebar Light Mode: Crisp #f8fafc sidebar, white active item, clean light-slate typography */
 [data-theme="light"] .sidebar,
 html.light .sidebar {
   background: #f8fafc;
@@ -1071,62 +1072,114 @@ html.light .sidebar {
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.04);
 }
 
-[data-theme="dark"] .sidebar,
-.dark .sidebar {
-  background: #f8fafc;
-  border-right: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.04);
-}
-
-[data-theme="dark"] .sidebar .side-link,
-.dark .sidebar .side-link {
-  color: #334155;
-}
-
-[data-theme="dark"] .sidebar .side-link svg,
-.dark .sidebar .side-link svg {
-  color: #475569;
-}
-
-[data-theme="dark"] .sidebar .side-label,
-.dark .sidebar .side-label {
-  color: #64748b;
-}
-
-[data-theme="dark"] .sidebar .logo-word,
-.dark .sidebar .logo-word {
-  color: #0f172a;
-}
-
-[data-theme="dark"] .sidebar .sidebar-brand-wrap,
-.dark .sidebar .sidebar-brand-wrap {
+[data-theme="light"] .sidebar .sidebar-brand-wrap,
+html.light .sidebar .sidebar-brand-wrap {
   border-bottom-color: rgba(0, 0, 0, 0.08);
 }
 
-[data-theme="dark"] .sidebar .side-user-container,
-.dark .sidebar .side-user-container {
+[data-theme="light"] .sidebar .logo-word,
+html.light .sidebar .logo-word {
+  color: #0f172a;
+}
+
+[data-theme="light"] .sidebar .side-label,
+html.light .sidebar .side-label {
+  color: #8a99ad;
+}
+
+[data-theme="light"] .sidebar .side-link,
+html.light .sidebar .side-link {
+  color: #334155;
+}
+
+[data-theme="light"] .sidebar .side-link svg,
+html.light .sidebar .side-link svg {
+  color: #475569;
+}
+
+[data-theme="light"] .sidebar .side-user-container,
+html.light .sidebar .side-user-container {
   border-top-color: rgba(0, 0, 0, 0.08);
 }
 
-[data-theme="dark"] .sidebar .side-user,
-.dark .sidebar .side-user {
+[data-theme="light"] .sidebar .side-user,
+html.light .sidebar .side-user {
   background: #ffffff;
   border-color: rgba(226, 232, 240, 0.9);
 }
 
+[data-theme="light"] .sidebar .side-user-name,
+html.light .sidebar .side-user-name {
+  color: #0f172a;
+}
+
+[data-theme="light"] .sidebar .side-user-plan,
+html.light .sidebar .side-user-plan {
+  color: #64748b;
+}
+
+[data-theme="light"] .sidebar .side-user-toggle,
+html.light .sidebar .side-user-toggle {
+  color: #64748b;
+}
+
+/* Sidebar Dark Mode: Matches global dark theme (#0F172A), dark glass active tab, high contrast */
+[data-theme="dark"] .sidebar,
+.dark .sidebar {
+  background: var(--bg-900, #0F172A);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.03);
+}
+
+[data-theme="dark"] .sidebar .sidebar-brand-wrap,
+.dark .sidebar .sidebar-brand-wrap {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .sidebar .logo-word,
+.dark .sidebar .logo-word {
+  color: var(--text-1, #F3F5F9);
+}
+
+[data-theme="dark"] .sidebar .side-label,
+.dark .sidebar .side-label {
+  color: #5E6B80;
+}
+
+[data-theme="dark"] .sidebar .side-link,
+.dark .sidebar .side-link {
+  color: #94A6B8;
+}
+
+[data-theme="dark"] .sidebar .side-link svg,
+.dark .sidebar .side-link svg {
+  color: #94A6B8;
+}
+
+[data-theme="dark"] .sidebar .side-user-container,
+.dark .sidebar .side-user-container {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .sidebar .side-user,
+.dark .sidebar .side-user {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
 [data-theme="dark"] .sidebar .side-user-name,
 .dark .sidebar .side-user-name {
-  color: #0f172a;
+  color: var(--text-1, #F3F5F9);
 }
 
 [data-theme="dark"] .sidebar .side-user-plan,
 .dark .sidebar .side-user-plan {
-  color: #64748b;
+  color: #5E6B80;
 }
 
 [data-theme="dark"] .sidebar .side-user-toggle,
 .dark .sidebar .side-user-toggle {
-  color: #64748b;
+  color: #94A6B8;
 }
 
 .sidebar::before {
@@ -1282,7 +1335,7 @@ html.light .sidebar-brand-wrap {
   color: var(--hover-primary);
 }
 
-/* Selected item: white background, soft shadow, rounded corners, slim DFX-colored accent on left edge */
+/* Selected item: white background in light mode, dark glass in dark mode, slim DFX-colored accent on left edge */
 .side-link.active {
   background: #ffffff;
   color: #0f172a;
@@ -1294,14 +1347,24 @@ html.light .sidebar-brand-wrap {
   transform: none;
 }
 
-[data-theme="dark"] .side-link.active,
-.dark .side-link.active {
+[data-theme="light"] .side-link.active,
+html.light .side-link.active {
   background: #ffffff;
   color: #0f172a;
   border-color: rgba(0, 0, 0, 0.06);
   box-shadow:
     0 2px 8px -1px rgba(15, 23, 42, 0.08),
     0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .side-link.active,
+.dark .side-link.active {
+  background: rgba(255, 255, 255, 0.09);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 4px 16px -2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .side-link.active::before {
@@ -1321,9 +1384,19 @@ html.light .sidebar-brand-wrap {
   stroke-width: 2;
 }
 
+[data-theme="light"] .side-link.active svg,
+html.light .side-link.active svg {
+  color: #0f172a;
+}
+
 [data-theme="dark"] .side-link.active svg,
 .dark .side-link.active svg {
-  color: #0f172a;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .side-link.active .side-link-arrow,
+.dark .side-link.active .side-link-arrow {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .side-link .side-link-arrow {

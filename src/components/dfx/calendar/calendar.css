@@ -2,7 +2,7 @@
    DFX Trading — Professional Forex Economic Calendar
    Brand Palette:
    - Cosmic Navy / Indigo Gradient: #080D1B → #101A32 → #17234F
-   - Primary Active Gradient: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%)
+   - Primary Active Gradient: linear-gradient(110deg, #FF5A00 0%, #FF174F 100%)
    - Flame Gradient Accent:   linear-gradient(135deg, #FF7A18 0%, #FF3D00 50%, #FF006E 100%)
    - High Impact:   #EF4444
    - Medium Impact: #F59E0B
@@ -227,10 +227,10 @@
 }
 
 .dfx-cal-btn-icon.active {
-  background: linear-gradient(135deg, rgba(127, 0, 255, 0.3), rgba(0, 198, 255, 0.3));
-  border-color: rgba(0, 198, 255, 0.6);
-  color: #00C6FF;
-  box-shadow: 0 0 14px rgba(0, 198, 255, 0.35);
+  background: linear-gradient(110deg, rgba(255, 90, 0, 0.25), rgba(255, 23, 79, 0.25));
+  border-color: rgba(255, 90, 0, 0.6);
+  color: #FF5A00;
+  box-shadow: 0 0 14px rgba(255, 90, 0, 0.35);
 }
 
 .dfx-cal-btn-icon:disabled {
@@ -272,7 +272,7 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #7F00FF 0%, #00C6FF 50%, #FF7A18 100%);
+  background: linear-gradient(90deg, #FF5A00 0%, #FF174F 100%);
 }
 
 .dfx-cal-session-banner-left {
@@ -528,9 +528,9 @@
 
 .dfx-cal-tab-btn.active {
   color: #FFFFFF;
-  background: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%);
+  background: linear-gradient(110deg, #FF5A00 0%, #FF174F 100%);
   font-weight: 700;
-  box-shadow: 0 4px 16px rgba(127, 0, 255, 0.4);
+  box-shadow: 0 4px 16px rgba(255, 90, 0, 0.4);
 }
 
 .dfx-cal-tab-count {
@@ -689,10 +689,10 @@
 }
 
 .dfx-cal-cur-btn.active {
-  background: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%);
-  border-color: rgba(0, 198, 255, 0.6);
+  background: linear-gradient(110deg, #FF5A00 0%, #FF174F 100%);
+  border-color: rgba(255, 90, 0, 0.6);
   color: #FFFFFF;
-  box-shadow: 0 4px 14px rgba(127, 0, 255, 0.35);
+  box-shadow: 0 4px 14px rgba(255, 90, 0, 0.35);
 }
 
 .dfx-cal-cur-flag {
@@ -761,10 +761,10 @@
 }
 
 .dfx-cal-impact-btn.active {
-  background: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%);
-  border-color: rgba(0, 198, 255, 0.6);
+  background: linear-gradient(110deg, #FF5A00 0%, #FF174F 100%);
+  border-color: rgba(255, 90, 0, 0.6);
   color: #FFFFFF;
-  box-shadow: 0 4px 14px rgba(127, 0, 255, 0.35);
+  box-shadow: 0 4px 14px rgba(255, 90, 0, 0.35);
 }
 
 /* Timezone Selector */
@@ -1454,7 +1454,7 @@
 }
 
 .dfx-cal-reset-btn {
-  background: linear-gradient(135deg, #7F00FF 0%, #00C6FF 100%);
+  background: linear-gradient(110deg, #FF5A00 0%, #FF174F 100%);
   color: #FFFFFF;
   border: none;
   font-size: 12px;
@@ -1463,12 +1463,12 @@
   border-radius: 8px;
   cursor: pointer;
   margin-top: 6px;
-  box-shadow: 0 4px 14px rgba(127, 0, 255, 0.35);
+  box-shadow: 0 4px 14px rgba(255, 90, 0, 0.35);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dfx-cal-reset-btn:hover {
-  box-shadow: 0 6px 20px rgba(127, 0, 255, 0.5);
+  box-shadow: 0 6px 20px rgba(255, 23, 79, 0.5);
   transform: translateY(-1px);
 }
 
