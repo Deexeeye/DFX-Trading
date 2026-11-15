@@ -1,0 +1,531 @@
+/* ==========================================================================
+   DFX Antigravity — Minimalist Light-Mode SaaS Landing Page System
+   Clean, geometric, typography-first aesthetic (Inter / Geist / Space Grotesk)
+   Crisp #FFFFFF and #F9FAFB alternating canvas with subtle pastel strokes
+   ========================================================================== */
+
+/* Universal Root Wrappers for Antigravity Landing */
+.dfx-ag-root {
+  width: 100%;
+  font-family: var(--font-sans, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  color: #111827;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Base Section Containers with alternating light canvas */
+.dfx-ag-section {
+  position: relative;
+  width: 100%;
+  padding: 88px 0;
+  box-sizing: border-box;
+}
+
+.dfx-ag-section.bg-white {
+  background-color: #FFFFFF;
+}
+
+.dfx-ag-section.bg-offwhite {
+  background-color: #F9FAFB;
+  border-top: 1px solid #E5E7EB;
+  border-bottom: 1px solid #E5E7EB;
+}
+
+.dfx-ag-section.bg-grid-pattern {
+  background-color: #F9FAFB;
+  background-image: 
+    linear-gradient(to right, rgba(229, 231, 235, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(229, 231, 235, 0.45) 1px, transparent 1px);
+  background-size: 32px 32px;
+  border-top: 1px solid #E5E7EB;
+}
+
+/* Inner Centered Content Wrapper */
+.dfx-ag-wrap {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+/* Section Header Typography */
+.dfx-ag-header {
+  max-width: 680px;
+  margin: 0 auto 52px;
+  text-align: center;
+}
+
+/* Pill Eyebrow Badge */
+.dfx-ag-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 9999px;
+  padding: 4px 14px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.dfx-ag-eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #2563EB;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.dfx-ag-eyebrow-text {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4B5563;
+  line-height: 1;
+}
+
+/* Headings & Subtitles */
+.dfx-ag-title {
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #111827;
+  line-height: 1.2;
+  margin: 0 0 14px;
+}
+
+.dfx-ag-subtitle {
+  font-size: 16px;
+  line-height: 1.6;
+  color: #6B7280;
+  margin: 0 auto;
+  max-width: 540px;
+}
+
+/* Minimalist Feature Card Base */
+.dfx-ag-card {
+  position: relative;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.22s ease;
+  box-sizing: border-box;
+}
+
+.dfx-ag-card:hover {
+  transform: translateY(-3px);
+  border-color: #D1D5DB;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+}
+
+/* Card Illustration Containers */
+.dfx-ag-ill-box {
+  position: relative;
+  width: 100%;
+  height: 148px;
+  border-radius: 12px;
+  background-color: rgba(243, 244, 246, 0.7);
+  background-image: radial-gradient(rgba(156, 163, 175, 0.26) 1px, transparent 1px);
+  background-size: 10px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-bottom: 20px;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+/* Pastel Borders for Illustration Box */
+.dfx-ag-ill-box.border-lavender {
+  border: 1px solid #C7D2FE;
+}
+
+.dfx-ag-ill-box.border-sage {
+  border: 1px solid #BBF7D0;
+}
+
+.dfx-ag-ill-box.border-coral {
+  border: 1px solid #FECDD3;
+}
+
+.dfx-ag-ill-box.border-sky {
+  border: 1px solid #BAE6FD;
+}
+
+.dfx-ag-ill-box.border-sand {
+  border: 1px solid #E5E0D8;
+}
+
+/* Illustration SVG Canvas */
+.dfx-ag-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 220px;
+  max-height: 124px;
+  display: block;
+}
+
+/* Card Content Area */
+.dfx-ag-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.dfx-ag-card-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #111827;
+  margin: 0 0 12px;
+}
+
+/* Card Bullet List */
+.dfx-ag-bullets {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dfx-ag-bullet-item {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #4B5563;
+  padding: 6px 0;
+  border-top: 1px solid #F3F4F6;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dfx-ag-bullet-item:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.dfx-ag-bullet-dash {
+  color: #9CA3AF;
+  font-weight: 400;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+/* Coming Soon Pill Badge overlapping illustration container */
+.dfx-ag-soon-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #EEF2FF;
+  border: 1px solid #C7D2FE;
+  color: #4338CA;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2.5px 8px;
+  border-radius: 9999px;
+  line-height: 1;
+  text-transform: uppercase;
+  z-index: 2;
+  box-shadow: 0 1px 2px rgba(67, 56, 202, 0.08);
+}
+
+/* Grid Layouts */
+/* 6-Card Core Features Grid: 3 cols × 2 rows */
+.dfx-ag-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+/* 3-Card Trading Tools Grid: 3 cols in 1 row */
+.dfx-ag-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+/* 2-Card Payout Grid: centered 2 cols */
+.dfx-ag-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+/* 1-Card Coming Soon Grid: centered single card */
+.dfx-ag-grid-1 {
+  display: grid;
+  grid-template-columns: 1fr;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+/* Section 5 Part A: 5-Column Segmented Key Benefits Bar */
+.dfx-ag-benefits-bar {
+  display: flex;
+  align-items: stretch;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  overflow: hidden;
+  margin: 0 auto;
+}
+
+.dfx-ag-benefit-col {
+  flex: 1;
+  min-width: 0;
+  padding: 22px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-right: 1px solid #E5E7EB;
+  gap: 10px;
+  transition: background-color 0.2s ease;
+}
+
+.dfx-ag-benefit-col:last-child {
+  border-right: none;
+}
+
+.dfx-ag-benefit-col:hover {
+  background-color: #F9FAFB;
+}
+
+.dfx-ag-benefit-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #10B981;
+  flex-shrink: 0;
+}
+
+.dfx-ag-benefit-text {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1F2937;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+/* Section 5 Part B: 3-Step Process Cards */
+.dfx-ag-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.dfx-ag-step-card {
+  position: relative;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  padding: 28px 24px 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.22s ease;
+}
+
+.dfx-ag-step-card:hover {
+  transform: translateY(-3px);
+  border-color: #D1D5DB;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+}
+
+.dfx-ag-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  position: relative;
+  z-index: 2;
+}
+
+.dfx-ag-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #F3F4F6;
+  border: 1px solid #E5E7EB;
+  border-radius: 9999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #374151;
+  text-transform: uppercase;
+}
+
+.dfx-ag-step-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: #2563EB;
+}
+
+.dfx-ag-step-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid #E5E7EB;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4B5563;
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.dfx-ag-step-card:hover .dfx-ag-step-icon-btn {
+  border-color: #9CA3AF;
+  color: #111827;
+  transform: translate(1px, -1px);
+}
+
+/* Faint Oversized Outline Watermark 01/02/03 */
+.dfx-ag-step-watermark {
+  position: absolute;
+  top: 12px;
+  right: 50px;
+  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1;
+  color: rgba(229, 231, 235, 0.45);
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  letter-spacing: -0.04em;
+}
+
+.dfx-ag-step-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+}
+
+.dfx-ag-step-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+  letter-spacing: -0.015em;
+  margin: 0 0 10px;
+}
+
+.dfx-ag-step-desc {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4B5563;
+  margin: 0 0 24px;
+}
+
+.dfx-ag-step-footer {
+  position: relative;
+  z-index: 2;
+  padding-top: 14px;
+  border-top: 1px solid #F3F4F6;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 20px;
+}
+
+.dfx-ag-step-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #2563EB;
+  text-decoration: none;
+  transition: gap 0.18s ease, color 0.18s ease;
+}
+
+.dfx-ag-step-next:hover {
+  color: #1D4ED8;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   Desktop: 3 / 3 / 2 / 1 / 5 / 3 columns
+   Tablet: 2 columns
+   Mobile: 1 column
+   ========================================================================== */
+@media (max-width: 1080px) {
+  .dfx-ag-benefits-bar {
+    flex-wrap: wrap;
+    border-radius: 12px;
+  }
+  .dfx-ag-benefit-col {
+    flex: 1 1 33.333%;
+    border-bottom: 1px solid #E5E7EB;
+  }
+  .dfx-ag-benefit-col:nth-child(3) {
+    border-right: none;
+  }
+  .dfx-ag-benefit-col:nth-child(4),
+  .dfx-ag-benefit-col:nth-child(5) {
+    border-bottom: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .dfx-ag-grid-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dfx-ag-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dfx-ag-steps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .dfx-ag-section {
+    padding: 60px 0;
+  }
+  .dfx-ag-header {
+    margin-bottom: 36px;
+  }
+  .dfx-ag-grid-6,
+  .dfx-ag-grid-3,
+  .dfx-ag-grid-2,
+  .dfx-ag-steps-grid {
+    grid-template-columns: 1fr;
+  }
+  .dfx-ag-benefits-bar {
+    flex-direction: column;
+  }
+  .dfx-ag-benefit-col {
+    flex: 1 1 100%;
+    border-right: none !important;
+    border-bottom: 1px solid #E5E7EB;
+    padding: 14px 16px;
+    justify-content: flex-start;
+  }
+  .dfx-ag-benefit-col:last-child {
+    border-bottom: none;
+  }
+}
