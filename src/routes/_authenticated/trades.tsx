@@ -454,21 +454,13 @@ function TradesPage() {
             )}
           </div>
 
-          {/* Add Trade Button on right side of Date Range card */}
+          {/* Add Trade Button on right side of Date Range card, styled in primary color */}
           <button
             type="button"
             className="trade-add-btn"
             onClick={() => setEditingTrade(null)}
-            style={{
-              padding: "9px 20px",
-              fontSize: 13.5,
-              fontWeight: 700,
-              gap: 8,
-              borderRadius: 10,
-              boxShadow: "0 4px 16px rgba(255, 61, 0, 0.4)",
-            }}
           >
-            <Plus size={16} strokeWidth={2.5} />
+            <Plus size={15} />
             <span>Add Trade</span>
           </button>
         </div>
