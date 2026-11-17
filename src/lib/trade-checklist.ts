@@ -1,6 +1,6 @@
 import { getLocalDateString } from "./trading";
 
-export type TradeGrade = "A+" | "A" | "B" | "C";
+export type TradeGrade = "A+" | "A" | "B" | "C" | "F";
 
 export type PsychologyEmotion =
   | "FOMO"
@@ -57,19 +57,29 @@ export const DEFAULT_CHECKLIST: CustomChecklist = {
 
 /**
  * Calculates trade grade based on checklist rules confirmation.
- * 100% -> A+
- * 80% - 99% -> A
- * 60% - 79% -> B
- * < 60% -> C
+ * 100% -> A+ (5/5)
+ * 80% - 99% -> A (4/5)
+ * 60% - 79% -> B (3/5)
+ * 40% - 59% -> C (2/5)
+ * < 40% -> F (0-1/5)
  */
 export function calcTradeGrade(checkedCount: number, totalCount: number): TradeGrade {
-  if (totalCount <= 0) return "C";
+  if (totalCount <= 0) return "F";
   const pct = (checkedCount / totalCount) * 100;
   if (pct >= 99.9) return "A+";
   if (pct >= 80) return "A";
   if (pct >= 60) return "B";
-  return "C";
+  if (pct >= 40) return "C";
+  return "F";
 }
+
+export type OutcomeDetail =
+  | "TP Hit"
+  | "SL Hit"
+  | "Break Even"
+  | "Closed Manually"
+  | "Cancelled"
+  | "Open";
 
 export interface TradeChecklistSnapshot {
   v: 2;
@@ -87,10 +97,22 @@ export interface TradeChecklistSnapshot {
   tpPips?: number | undefined;
   session?: string | undefined;
   notes?: string | undefined;
-  /** Storage path or public URL of the Before Trade screenshot */
+  /** Primary Storage path or public URL of the Before Trade screenshot (backward compat) */
   screenshotBefore?: string | undefined;
-  /** Storage path or public URL of the After Trade screenshot */
+  /** Primary Storage path or public URL of the After Trade screenshot (backward compat) */
   screenshotAfter?: string | undefined;
+  /** Multiple before-trade screenshots */
+  screenshotsBefore?: string[] | undefined;
+  /** Multiple after-trade screenshots */
+  screenshotsAfter?: string[] | undefined;
+  /** Detailed outcome status */
+  outcomeDetailed?: OutcomeDetail | undefined;
+  /** Date and time when the trade was closed */
+  closedAt?: string | undefined;
+  /** Actual R:R realized */
+  actualRR?: number | undefined;
+  /** Post-trade execution review notes */
+  reviewNotes?: string | undefined;
 }
 
 /**

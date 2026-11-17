@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { CreditCard, LayoutDashboard, Receipt, Plus, Download, Sparkles } from "lucide-react";
+import { CreditCard, LayoutGrid, Receipt, Plus, Download, Sparkles } from "lucide-react";
 import { DashShell } from "@/components/dfx/DashShell";
 import { ProGate } from "@/components/dfx/ProGate";
 import { PayoutsDashboardTab } from "@/components/dfx/payouts/PayoutsDashboardTab";
@@ -77,7 +77,7 @@ function PayoutsPage() {
                 className={`payouts-tab-btn ${activeTab === "dashboard" ? "active" : ""}`}
                 onClick={() => setActiveTab("dashboard")}
               >
-                <LayoutDashboard size={15} />
+                <LayoutGrid size={15} />
                 <span>Dashboard</span>
               </button>
               <button

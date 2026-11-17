@@ -106,6 +106,7 @@ function TradesPage() {
     if (t.setup?.includes("A")) return "A";
     if (t.setup?.includes("B")) return "B";
     if (t.setup?.includes("C")) return "C";
+    if (t.setup?.includes("F")) return "F";
     return "B"; // fallback
   };
 
@@ -335,6 +336,7 @@ function TradesPage() {
             <option value="A">A Grade</option>
             <option value="B">B Grade</option>
             <option value="C">C Grade</option>
+            <option value="F">F Grade</option>
           </select>
 
           {/* Status Dropdown */}
@@ -452,13 +454,21 @@ function TradesPage() {
             )}
           </div>
 
-          {/* Add Trade Button on right side of Date Range card, styled in primary color */}
+          {/* Add Trade Button on right side of Date Range card */}
           <button
             type="button"
             className="trade-add-btn"
             onClick={() => setEditingTrade(null)}
+            style={{
+              padding: "9px 20px",
+              fontSize: 13.5,
+              fontWeight: 700,
+              gap: 8,
+              borderRadius: 10,
+              boxShadow: "0 4px 16px rgba(255, 61, 0, 0.4)",
+            }}
           >
-            <Plus size={15} />
+            <Plus size={16} strokeWidth={2.5} />
             <span>Add Trade</span>
           </button>
         </div>
@@ -587,7 +597,9 @@ function TradesPage() {
                                 ? "a"
                                 : grade === "B"
                                   ? "b"
-                                  : "c"
+                                  : grade === "C"
+                                    ? "c"
+                                    : "f"
                           }`}
                         >
                           {grade}
@@ -769,8 +781,8 @@ function TradeViewModal({
   onClose: () => void;
   onEdit: () => void;
 }) {
-  const [signedBefore, setSignedBefore] = useState<string | null>(null);
-  const [signedAfter, setSignedAfter] = useState<string | null>(null);
+  const [signedBeforeList, setSignedBeforeList] = useState<string[]>([]);
+  const [signedAfterList, setSignedAfterList] = useState<string[]>([]);
   const { data: accounts = [] } = useRows("accounts");
   const removeTrade = useRemove("trades");
 
@@ -795,22 +807,40 @@ function TradeViewModal({
   const pnlColor = outcome === "Win" ? "#22C55E" : outcome === "Loss" ? "#EF4444" : "var(--text-2)";
 
   useEffect(() => {
-    const resolveUrl = (raw: string | null, setter: (v: string | null) => void) => {
-      if (!raw) return;
-      if (raw.startsWith("http") || raw.startsWith("data:")) {
-        setter(raw);
-      } else {
-        supabase.storage
-          .from("trade-screenshots")
-          .createSignedUrl(raw, 3600)
-          .then(({ data }) => setter(data?.signedUrl ?? null));
-      }
+    const resolveList = async (raws: string[], setter: (v: string[]) => void) => {
+      const resolved = await Promise.all(
+        raws.map(async (raw) => {
+          if (!raw) return null;
+          if (raw.startsWith("http") || raw.startsWith("data:")) return raw;
+          try {
+            const { data } = await supabase.storage
+              .from("trade-screenshots")
+              .createSignedUrl(raw, 3600);
+            return data?.signedUrl ?? null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      setter(resolved.filter((u): u is string => Boolean(u)));
     };
-    const rawBefore = snap?.screenshotBefore ?? trade.screenshot_url ?? null;
-    const rawAfter = snap?.screenshotAfter ?? null;
-    resolveUrl(rawBefore, setSignedBefore);
-    resolveUrl(rawAfter, setSignedAfter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    const beforeRaw = snap?.screenshotsBefore && snap.screenshotsBefore.length > 0
+      ? snap.screenshotsBefore
+      : snap?.screenshotBefore
+        ? [snap.screenshotBefore]
+        : trade.screenshot_url
+          ? [trade.screenshot_url]
+          : [];
+
+    const afterRaw = snap?.screenshotsAfter && snap.screenshotsAfter.length > 0
+      ? snap.screenshotsAfter
+      : snap?.screenshotAfter
+        ? [snap.screenshotAfter]
+        : [];
+
+    resolveList(beforeRaw, setSignedBeforeList);
+    resolveList(afterRaw, setSignedAfterList);
   }, [trade.notes, trade.screenshot_url]);
 
   return (
@@ -840,7 +870,15 @@ function TradeViewModal({
             </h3>
             <span
               className={`grade-badge ${
-                grade === "A+" ? "a-plus" : grade === "A" ? "a" : grade === "B" ? "b" : "c"
+                grade === "A+"
+                  ? "a-plus"
+                  : grade === "A"
+                    ? "a"
+                    : grade === "B"
+                      ? "b"
+                      : grade === "C"
+                        ? "c"
+                        : "f"
               }`}
             >
               {grade} GRADE
@@ -1138,7 +1176,7 @@ function TradeViewModal({
             </div>
           )}
 
-          {/* SECTION 5: TRADE NOTES & REVIEW */}
+          {/* SECTION 5: TRADE NOTES & OBSERVATIONS */}
           {(snap?.notes || (trade.notes && !trade.notes.startsWith("{"))) && (
             <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
               <div
@@ -1150,7 +1188,7 @@ function TradeViewModal({
                   fontWeight: 700,
                 }}
               >
-                Trade Notes &amp; Observations
+                Trade Entry Rationale &amp; Notes
               </div>
               <p
                 style={{
@@ -1165,8 +1203,42 @@ function TradeViewModal({
             </div>
           )}
 
+          {/* SECTION 5B: POST-TRADE EXECUTION REVIEW */}
+          {snap?.reviewNotes && (
+            <div
+              className="panel form-sub-card"
+              style={{
+                padding: "14px 16px",
+                border: "1px solid rgba(16, 185, 129, 0.3)",
+                background: "rgba(16, 185, 129, 0.03)",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 11,
+                  textTransform: "uppercase",
+                  marginBottom: 6,
+                  fontWeight: 700,
+                  color: "var(--win)",
+                }}
+              >
+                Post-Trade Execution Review &amp; Lessons
+              </div>
+              <p
+                style={{
+                  fontSize: 13,
+                  color: "var(--text-1)",
+                  whiteSpace: "pre-wrap",
+                  lineHeight: 1.6,
+                }}
+              >
+                {snap.reviewNotes}
+              </p>
+            </div>
+          )}
+
           {/* SECTION 6: BEFORE & AFTER PROOF SCREENSHOTS */}
-          {(signedBefore || signedAfter) && (
+          {(signedBeforeList.length > 0 || signedAfterList.length > 0) && (
             <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
               <div
                 className="faint"
@@ -1182,11 +1254,12 @@ function TradeViewModal({
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: signedBefore && signedAfter ? "1fr 1fr" : "1fr",
-                  gap: 12,
+                  gridTemplateColumns:
+                    signedBeforeList.length > 0 && signedAfterList.length > 0 ? "1fr 1fr" : "1fr",
+                  gap: 14,
                 }}
               >
-                {signedBefore && (
+                {signedBeforeList.length > 0 && (
                   <div>
                     <div
                       className="faint"
@@ -1197,24 +1270,28 @@ function TradeViewModal({
                         letterSpacing: 0.5,
                       }}
                     >
-                      Before Trade Screenshot
+                      Before Trade Screenshot(s)
                     </div>
-                    <a href={signedBefore} target="_blank" rel="noopener noreferrer">
-                      <img
-                        src={signedBefore}
-                        alt="Before Trade Chart"
-                        style={{
-                          width: "100%",
-                          borderRadius: "var(--radius-sm)",
-                          border: "1px solid var(--border)",
-                          maxHeight: 240,
-                          objectFit: "cover",
-                        }}
-                      />
-                    </a>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {signedBeforeList.map((url, i) => (
+                        <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                          <img
+                            src={url}
+                            alt={`Before Trade Chart ${i + 1}`}
+                            style={{
+                              width: "100%",
+                              borderRadius: "var(--radius-sm)",
+                              border: "1px solid var(--border)",
+                              maxHeight: 240,
+                              objectFit: "cover",
+                            }}
+                          />
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 )}
-                {signedAfter && (
+                {signedAfterList.length > 0 && (
                   <div>
                     <div
                       className="faint"
@@ -1226,21 +1303,25 @@ function TradeViewModal({
                         color: "var(--win)",
                       }}
                     >
-                      After Trade Screenshot
+                      After Trade Screenshot(s)
                     </div>
-                    <a href={signedAfter} target="_blank" rel="noopener noreferrer">
-                      <img
-                        src={signedAfter}
-                        alt="After Trade Chart"
-                        style={{
-                          width: "100%",
-                          borderRadius: "var(--radius-sm)",
-                          border: "1px solid rgba(52, 211, 153, 0.35)",
-                          maxHeight: 240,
-                          objectFit: "cover",
-                        }}
-                      />
-                    </a>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {signedAfterList.map((url, i) => (
+                        <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                          <img
+                            src={url}
+                            alt={`After Trade Chart ${i + 1}`}
+                            style={{
+                              width: "100%",
+                              borderRadius: "var(--radius-sm)",
+                              border: "1px solid rgba(52, 211, 153, 0.35)",
+                              maxHeight: 240,
+                              objectFit: "cover",
+                            }}
+                          />
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
