@@ -70,6 +70,7 @@ export function AnalyticsDashboard({
   });
 
   const [tradeSearch, setTradeSearch] = useState("");
+  const [showAllTrades, setShowAllTrades] = useState(false);
 
   // Unique symbols for filter dropdown
   const uniqueSymbols = useMemo(() => {
@@ -105,8 +106,8 @@ export function AnalyticsDashboard({
   );
   const monthlyPnlData = useMemo(() => computeMonthlyPnl(filteredTrades), [filteredTrades]);
 
-  // Filtered recent trades table
-  const recentTrades = useMemo(() => {
+  // Sorted & filtered trade list
+  const allFilteredTradesSorted = useMemo(() => {
     let list = [...filteredTrades].sort((a, b) => {
       const cmp = (b.trade_date || "").localeCompare(a.trade_date || "");
       if (cmp !== 0) return cmp;
@@ -124,8 +125,13 @@ export function AnalyticsDashboard({
       );
     }
 
-    return list.slice(0, 20); // Top 20 recent
+    return list;
   }, [filteredTrades, tradeSearch]);
+
+  const screenTrades = useMemo(() => {
+    if (showAllTrades) return allFilteredTradesSorted;
+    return allFilteredTradesSorted.slice(0, 25);
+  }, [allFilteredTradesSorted, showAllTrades]);
 
   // Current session date string
   const sessionDateStr = useMemo(() => {
@@ -154,8 +160,44 @@ export function AnalyticsDashboard({
     setTradeSearch("");
   };
 
+  const selectedAccountName = useMemo(() => {
+    if (filters.accountId === "all") return `All Accounts (${accounts.length})`;
+    const found = accounts.find((a) => a.id === filters.accountId);
+    return found ? `${found.name} (${found.account_type || "Standard"})` : filters.accountId;
+  }, [accounts, filters.accountId]);
+
   return (
     <div className="analytics-container">
+      {/* Printable Report Header (Visible only when printing) */}
+      <div className="analytics-print-report-header">
+        <div className="analytics-print-brand-bar" />
+        <div className="analytics-print-head-row">
+          <div>
+            <h1 className="analytics-print-title">DFX TRADING — PERFORMANCE REPORT</h1>
+            <p className="analytics-print-subtitle">
+              Proprietary Execution Telemetry & Performance Intelligence
+            </p>
+          </div>
+          <div className="analytics-print-meta-grid">
+            <div className="analytics-print-meta-item">
+              <span>Date:</span> <strong>{sessionDateStr}</strong>
+            </div>
+            <div className="analytics-print-meta-item">
+              <span>Portfolio:</span> <strong>{selectedAccountName}</strong>
+            </div>
+            <div className="analytics-print-meta-item">
+              <span>Trades:</span> <strong>{filteredTrades.length}</strong>
+            </div>
+            <div className="analytics-print-meta-item">
+              <span>Net PnL:</span>{" "}
+              <strong style={{ color: stats.totalPnl >= 0 ? "#16A34A" : "#DC2626" }}>
+                {money(stats.totalPnl)}
+              </strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* 1. Header Card */}
       <div className="analytics-header-card">
         <div className="analytics-header-left">
@@ -310,7 +352,7 @@ export function AnalyticsDashboard({
             <span className="analytics-stat-label">Total Trades</span>
             <div
               className="analytics-stat-icon-wrap"
-              style={{ background: "var(--dfx-analytics-blue-tint)", color: "var(--dfx-analytics-blue)" }}
+              style={{ background: "var(--dfx-analytics-orange-tint)", color: "var(--dfx-analytics-orange)" }}
             >
               <Target size={18} />
             </div>
@@ -371,7 +413,7 @@ export function AnalyticsDashboard({
             <span className="analytics-stat-label">Avg Risk : Reward</span>
             <div
               className="analytics-stat-icon-wrap"
-              style={{ background: "var(--dfx-analytics-purple-tint)", color: "var(--dfx-analytics-purple)" }}
+              style={{ background: "var(--dfx-analytics-pink-tint)", color: "var(--dfx-analytics-pink)" }}
             >
               <Scale size={18} />
             </div>
@@ -388,12 +430,12 @@ export function AnalyticsDashboard({
             <span className="analytics-stat-label">Total Payouts</span>
             <div
               className="analytics-stat-icon-wrap"
-              style={{ background: "var(--dfx-analytics-cyan-tint)", color: "var(--dfx-analytics-cyan)" }}
+              style={{ background: "var(--dfx-analytics-orange-tint)", color: "var(--dfx-analytics-orange)" }}
             >
               <Wallet size={18} />
             </div>
           </div>
-          <div className="analytics-stat-value mono" style={{ color: "var(--dfx-analytics-cyan)" }}>
+          <div className="analytics-stat-value mono" style={{ color: "var(--dfx-analytics-orange)" }}>
             {money(stats.totalPayouts)}
           </div>
           <div className="analytics-stat-sub">
@@ -407,7 +449,7 @@ export function AnalyticsDashboard({
             <span className="analytics-stat-label">Active Accounts</span>
             <div
               className="analytics-stat-icon-wrap"
-              style={{ background: "var(--dfx-analytics-orange-tint)", color: "var(--dfx-analytics-orange)" }}
+              style={{ background: "var(--dfx-analytics-pink-tint)", color: "var(--dfx-analytics-pink)" }}
             >
               <ShieldAlert size={18} />
             </div>
@@ -439,7 +481,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Award size={18} color="var(--dfx-analytics-blue)" />
+              <Award size={18} color="var(--dfx-analytics-pink)" />
               <h3 className="analytics-panel-title">Win / Loss Ratio</h3>
             </div>
             <span className="analytics-panel-sub mono">
@@ -461,7 +503,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Clock size={18} color="var(--dfx-analytics-cyan)" />
+              <Clock size={18} color="var(--dfx-analytics-orange)" />
               <h3 className="analytics-panel-title">Performance by Session</h3>
             </div>
             <span className="analytics-panel-sub">London, NY, Asian, Overlap</span>
@@ -474,7 +516,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Target size={18} color="var(--dfx-analytics-purple)" />
+              <Target size={18} color="var(--dfx-analytics-pink)" />
               <h3 className="analytics-panel-title">Top Symbols Performance</h3>
             </div>
             <span className="analytics-panel-sub">By Trade Volume & Net PnL</span>
@@ -490,7 +532,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Calendar size={18} color="var(--dfx-analytics-blue)" />
+              <Calendar size={18} color="var(--dfx-analytics-orange)" />
               <h3 className="analytics-panel-title">PnL by Day of Week</h3>
             </div>
             <span className="analytics-panel-sub">Mon — Fri Volume & Edge</span>
@@ -503,7 +545,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Award size={18} color="var(--dfx-analytics-orange)" />
+              <Award size={18} color="var(--dfx-analytics-pink)" />
               <h3 className="analytics-panel-title">Setup Grade Distribution</h3>
             </div>
             <span className="analytics-panel-sub">Execution Quality (A+, A, B, C)</span>
@@ -519,7 +561,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Flame size={18} color="var(--dfx-analytics-loss)" />
+              <Flame size={18} color="var(--dfx-analytics-orange)" />
               <h3 className="analytics-panel-title">Psychology & Discipline</h3>
             </div>
             <span className="analytics-panel-sub">Emotional State vs. Outcome</span>
@@ -532,7 +574,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Scale size={18} color="var(--dfx-analytics-purple)" />
+              <Scale size={18} color="var(--dfx-analytics-pink)" />
               <h3 className="analytics-panel-title">Risk:Reward Distribution</h3>
             </div>
             <span className="analytics-panel-sub">&lt; 1R, 1-2R, 2-3R, &gt; 3R</span>
@@ -548,7 +590,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Wallet size={18} color="var(--dfx-analytics-cyan)" />
+              <Wallet size={18} color="var(--dfx-analytics-orange)" />
               <h3 className="analytics-panel-title">Payout Growth Trend</h3>
             </div>
             <span className="analytics-panel-sub mono">
@@ -599,7 +641,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Calendar size={18} color="var(--dfx-analytics-blue)" />
+              <Calendar size={18} color="var(--dfx-analytics-orange)" />
               <h3 className="analytics-panel-title">Monthly PnL</h3>
             </div>
             <span className="analytics-panel-sub">Seasonality</span>
@@ -666,7 +708,7 @@ export function AnalyticsDashboard({
         <div className="analytics-panel">
           <div className="analytics-panel-header">
             <div className="analytics-panel-title-wrap">
-              <Target size={18} color="var(--dfx-analytics-cyan)" />
+              <Target size={18} color="var(--dfx-analytics-pink)" />
               <h3 className="analytics-panel-title">Journal & Execution</h3>
             </div>
             <span className="analytics-panel-sub">Discipline Metric</span>
@@ -678,7 +720,7 @@ export function AnalyticsDashboard({
             </div>
             <div className="analytics-extreme-row">
               <span className="analytics-extreme-label">Discipline Score</span>
-              <span className="analytics-extreme-val mono" style={{ color: "var(--dfx-analytics-cyan)" }}>
+              <span className="analytics-extreme-val mono" style={{ color: "var(--dfx-analytics-orange)" }}>
                 {stats.winRate >= 50 ? "88 / 100 (Optimal)" : "72 / 100 (Moderate)"}
               </span>
             </div>
@@ -702,81 +744,172 @@ export function AnalyticsDashboard({
           <div>
             <h3 className="analytics-panel-title">Filtered Recent Trades</h3>
             <span className="analytics-panel-sub">
-              Showing {recentTrades.length} of {filteredTrades.length} trades
+              Showing {showAllTrades ? allFilteredTradesSorted.length : screenTrades.length} of {allFilteredTradesSorted.length} trades
             </span>
           </div>
-          <div className="analytics-trades-search">
-            <Search size={15} color="var(--dfx-analytics-text-muted)" />
-            <input
-              type="text"
-              placeholder="Search symbol, session..."
-              value={tradeSearch}
-              onChange={(e) => setTradeSearch(e.target.value)}
-            />
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            {allFilteredTradesSorted.length > 25 && (
+              <button
+                type="button"
+                onClick={() => setShowAllTrades(!showAllTrades)}
+                className="analytics-btn-toggle-trades"
+                style={{
+                  padding: "6px 14px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  background: showAllTrades ? "linear-gradient(110deg, #FF3D00 0%, #FF006E 100%)" : "rgba(255, 61, 0, 0.08)",
+                  color: showAllTrades ? "#FFFFFF" : "#FF3D00",
+                  border: "1px solid rgba(255, 61, 0, 0.25)",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  transition: "all 0.15s ease",
+                }}
+              >
+                {showAllTrades ? "Show Less (25)" : `Show All (${allFilteredTradesSorted.length})`}
+              </button>
+            )}
+            <div className="analytics-trades-search">
+              <Search size={15} color="var(--dfx-analytics-text-muted)" />
+              <input
+                type="text"
+                placeholder="Search symbol, session..."
+                value={tradeSearch}
+                onChange={(e) => setTradeSearch(e.target.value)}
+              />
+            </div>
           </div>
         </div>
 
-        {recentTrades.length === 0 ? (
+        {allFilteredTradesSorted.length === 0 ? (
           <div className="faint" style={{ padding: 36, textAlign: "center" }}>
             No trades match the selected filters or search query.
           </div>
         ) : (
-          <div className="analytics-table-wrap">
-            <table className="analytics-trades-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Symbol</th>
-                  <th>Direction</th>
-                  <th>Session</th>
-                  <th>Outcome</th>
-                  <th>R : R</th>
-                  <th style={{ textAlign: "right" }}>Net PnL</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentTrades.map((t) => {
-                  const pnl = Number(t.pnl ?? 0);
-                  const outcomeLower = (t.outcome || (pnl > 0 ? "win" : pnl < 0 ? "loss" : "breakeven")).toLowerCase();
-                  const dirLower = (t.direction || "long").toLowerCase();
+          <>
+            {/* Screen View (Paginated or Expanded) */}
+            <div className="analytics-table-wrap analytics-trades-screen-only">
+              <table className="analytics-trades-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Symbol</th>
+                    <th>Direction</th>
+                    <th>Session</th>
+                    <th>Outcome</th>
+                    <th>R : R</th>
+                    <th style={{ textAlign: "right" }}>Net PnL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {screenTrades.map((t) => {
+                    const pnl = Number(t.pnl ?? 0);
+                    const outcomeLower = (t.outcome || (pnl > 0 ? "win" : pnl < 0 ? "loss" : "breakeven")).toLowerCase();
+                    const dirLower = (t.direction || "long").toLowerCase();
 
-                  return (
-                    <tr key={t.id}>
-                      <td className="mono">{t.trade_date}</td>
-                      <td style={{ fontWeight: 700 }}>{t.symbol}</td>
-                      <td>
-                        <span className={`analytics-badge-dir ${dirLower}`}>
-                          {t.direction}
-                        </span>
-                      </td>
-                      <td>{t.session || "—"}</td>
-                      <td>
-                        <span className={`analytics-badge-outcome ${outcomeLower}`}>
-                          {t.outcome || (pnl > 0 ? "Win" : pnl < 0 ? "Loss" : "Breakeven")}
-                        </span>
-                      </td>
-                      <td className="mono">
-                        {t.risk_reward_ratio != null
-                          ? `1:${Number(t.risk_reward_ratio).toFixed(1)}`
-                          : "—"}
-                      </td>
-                      <td
-                        style={{
-                          textAlign: "right",
-                          fontWeight: 700,
-                          color: pnl >= 0 ? "var(--dfx-analytics-green)" : "var(--dfx-analytics-loss)",
-                        }}
-                        className="mono"
-                      >
-                        {money(pnl)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                    return (
+                      <tr key={t.id}>
+                        <td className="mono">{t.trade_date}</td>
+                        <td style={{ fontWeight: 700 }}>{t.symbol}</td>
+                        <td>
+                          <span className={`analytics-badge-dir ${dirLower}`}>
+                            {t.direction}
+                          </span>
+                        </td>
+                        <td>{t.session || "—"}</td>
+                        <td>
+                          <span className={`analytics-badge-outcome ${outcomeLower}`}>
+                            {t.outcome || (pnl > 0 ? "Win" : pnl < 0 ? "Loss" : "Breakeven")}
+                          </span>
+                        </td>
+                        <td className="mono">
+                          {t.risk_reward_ratio != null
+                            ? `1:${Number(t.risk_reward_ratio).toFixed(1)}`
+                            : "—"}
+                        </td>
+                        <td
+                          style={{
+                            textAlign: "right",
+                            fontWeight: 700,
+                            color: pnl >= 0 ? "var(--dfx-analytics-green)" : "var(--dfx-analytics-loss)",
+                          }}
+                          className="mono"
+                        >
+                          {money(pnl)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Print View (Always Full Filtered Dataset for PDF Generation) */}
+            <div className="analytics-trades-print-only">
+              <table className="analytics-trades-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Symbol</th>
+                    <th>Direction</th>
+                    <th>Session</th>
+                    <th>Outcome</th>
+                    <th>R : R</th>
+                    <th style={{ textAlign: "right" }}>Net PnL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allFilteredTradesSorted.map((t) => {
+                    const pnl = Number(t.pnl ?? 0);
+                    const outcomeLower = (t.outcome || (pnl > 0 ? "win" : pnl < 0 ? "loss" : "breakeven")).toLowerCase();
+                    const dirLower = (t.direction || "long").toLowerCase();
+
+                    return (
+                      <tr key={`print-${t.id}`}>
+                        <td className="mono">{t.trade_date}</td>
+                        <td style={{ fontWeight: 700 }}>{t.symbol}</td>
+                        <td>
+                          <span className={`analytics-badge-dir ${dirLower}`}>
+                            {t.direction}
+                          </span>
+                        </td>
+                        <td>{t.session || "—"}</td>
+                        <td>
+                          <span className={`analytics-badge-outcome ${outcomeLower}`}>
+                            {t.outcome || (pnl > 0 ? "Win" : pnl < 0 ? "Loss" : "Breakeven")}
+                          </span>
+                        </td>
+                        <td className="mono">
+                          {t.risk_reward_ratio != null
+                            ? `1:${Number(t.risk_reward_ratio).toFixed(1)}`
+                            : "—"}
+                        </td>
+                        <td
+                          style={{
+                            textAlign: "right",
+                            fontWeight: 700,
+                            color: pnl >= 0 ? "#16A34A" : "#DC2626",
+                          }}
+                          className="mono"
+                        >
+                          {money(pnl)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
+      </div>
+
+      {/* Printable Report Footer (Visible only when printing) */}
+      <div className="analytics-print-footer">
+        <div>DFX Trading Analytics Engine • https://dfxtrading.vercel.app</div>
+        <div>
+          Execution Log • Filtered Records: {allFilteredTradesSorted.length} • Total Portfolio PnL: {money(stats.totalPnl)}
+        </div>
       </div>
     </div>
   );

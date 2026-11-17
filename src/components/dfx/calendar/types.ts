@@ -2,7 +2,22 @@ export type CurrencyCode = "ALL" | "CHF" | "EUR" | "GBP" | "USD" | "JPY" | "AUD"
 
 export type ImpactLevel = "All" | "High" | "Medium" | "Low";
 
-export type DateHorizon = "today" | "tomorrow" | "this_week" | "previous" | "all";
+export type DateHorizon =
+  | "yesterday"
+  | "today"
+  | "tomorrow"
+  | "this_week"
+  | "next_week"
+  | "custom"
+  | "previous"
+  | "all";
+
+export type StatusFilter = "All" | "Upcoming" | "Released";
+
+export interface DateRange {
+  startDate: string;
+  endDate: string;
+}
 
 export type EventStatus = "upcoming" | "live" | "completed" | "recent";
 

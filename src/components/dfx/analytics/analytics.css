@@ -1,22 +1,29 @@
-/* DFX Analytics Dashboard Harmonized Styles */
+/* ==========================================================================
+   DFX Analytics Dashboard — Harmonized DFX Flame Branding (#FF3D00 → #FF006E)
+   Complete Color Redesign & High-Fidelity Multi-Page PDF Printing System
+   ========================================================================== */
 
 :root {
-  --dfx-analytics-bg: #F4F7FB;
+  --dfx-analytics-bg: #F8FAFC;
   --dfx-analytics-card-bg: #FFFFFF;
-  --dfx-analytics-card-border: #E4EAF1;
-  --dfx-analytics-card-hover: rgba(24, 198, 176, 0.15);
-  --dfx-analytics-text-main: #101828;
+  --dfx-analytics-card-border: #E2E8F0;
+  --dfx-analytics-card-hover: rgba(255, 61, 0, 0.2);
+  --dfx-analytics-text-main: #0F172A;
   --dfx-analytics-text-muted: #64748B;
-  --dfx-analytics-cyan-tint: #D8F7F3;
-  --dfx-analytics-cyan: #18C6B0;
-  --dfx-analytics-blue-tint: #DFEAFE;
-  --dfx-analytics-blue: #657BFF;
-  --dfx-analytics-purple-tint: #EAE5FF;
-  --dfx-analytics-purple: #8B5CF6;
-  --dfx-analytics-green-tint: #E1F6E2;
-  --dfx-analytics-green: #16A36A;
-  --dfx-analytics-orange-tint: #FFF0D1;
-  --dfx-analytics-orange: #F59E0B;
+
+  /* Primary DFX Flame Palette */
+  --dfx-flame-1: #FF7A18;
+  --dfx-flame-2: #FF3D00;
+  --dfx-flame-3: #FF006E;
+  --dfx-flame-grad: linear-gradient(110deg, #FF3D00 0%, #FF006E 100%);
+  --dfx-flame-glow: 0 4px 18px rgba(255, 61, 0, 0.35);
+
+  /* Tints & Status Badges */
+  --dfx-analytics-flame-tint: rgba(255, 61, 0, 0.1);
+  --dfx-analytics-pink-tint: rgba(255, 0, 110, 0.1);
+  --dfx-analytics-orange-tint: rgba(255, 122, 24, 0.1);
+  --dfx-analytics-green-tint: #DCFCE7;
+  --dfx-analytics-green: #16A34A;
   --dfx-analytics-loss: #EF4444;
   --dfx-analytics-loss-tint: #FEE2E2;
 }
@@ -25,15 +32,15 @@
   --dfx-analytics-bg: #0B0F19;
   --dfx-analytics-card-bg: #111827;
   --dfx-analytics-card-border: rgba(255, 255, 255, 0.08);
-  --dfx-analytics-card-hover: rgba(255, 106, 0, 0.2);
-  --dfx-analytics-text-main: #F3F4F6;
+  --dfx-analytics-card-hover: rgba(255, 61, 0, 0.3);
+  --dfx-analytics-text-main: #F8FAFC;
   --dfx-analytics-text-muted: #94A3B8;
-  --dfx-analytics-cyan-tint: rgba(24, 198, 176, 0.15);
-  --dfx-analytics-blue-tint: rgba(101, 123, 255, 0.15);
-  --dfx-analytics-purple-tint: rgba(139, 92, 246, 0.15);
-  --dfx-analytics-green-tint: rgba(22, 163, 106, 0.15);
-  --dfx-analytics-orange-tint: rgba(245, 158, 11, 0.15);
-  --dfx-analytics-loss-tint: rgba(239, 68, 68, 0.15);
+
+  --dfx-analytics-flame-tint: rgba(255, 61, 0, 0.18);
+  --dfx-analytics-pink-tint: rgba(255, 0, 110, 0.18);
+  --dfx-analytics-orange-tint: rgba(255, 122, 24, 0.18);
+  --dfx-analytics-green-tint: rgba(22, 163, 74, 0.18);
+  --dfx-analytics-loss-tint: rgba(239, 68, 68, 0.18);
 }
 
 .analytics-container {
@@ -57,6 +64,18 @@
   gap: 16px;
   box-shadow: 0 4px 20px -2px rgba(16, 24, 40, 0.04);
   transition: border-color 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.analytics-header-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--dfx-flame-grad);
 }
 
 .analytics-header-left {
@@ -75,26 +94,28 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--dfx-analytics-cyan-tint);
-  color: var(--dfx-analytics-cyan);
+  background: var(--dfx-analytics-flame-tint);
+  color: #FF3D00;
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 4px 10px;
   border-radius: 9999px;
+  border: 1px solid rgba(255, 61, 0, 0.25);
 }
 
 .analytics-date-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--dfx-analytics-blue-tint);
-  color: var(--dfx-analytics-blue);
+  background: var(--dfx-analytics-pink-tint);
+  color: #FF006E;
   font-size: 12px;
   font-weight: 600;
   padding: 4px 12px;
   border-radius: 9999px;
+  border: 1px solid rgba(255, 0, 110, 0.25);
 }
 
 .analytics-header-title {
@@ -117,26 +138,27 @@
   gap: 12px;
 }
 
+/* Primary DFX Action Button (Export PDF / Print) */
 .analytics-btn-export {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(135deg, #18C6B0 0%, #657BFF 100%);
+  background: var(--dfx-flame-grad);
   color: #FFFFFF;
   border: none;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 10px 18px;
   border-radius: 10px;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(24, 198, 176, 0.25);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  box-shadow: var(--dfx-flame-glow);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, opacity 0.15s ease;
 }
 
 .analytics-btn-export:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(24, 198, 176, 0.35);
-  opacity: 0.95;
+  box-shadow: 0 6px 22px rgba(255, 0, 110, 0.45);
+  opacity: 0.96;
 }
 
 .analytics-btn-reset {
@@ -155,9 +177,9 @@
 }
 
 .analytics-btn-reset:hover {
-  background: rgba(255, 106, 0, 0.08);
-  color: #FF6A00;
-  border-color: #FF6A00;
+  background: var(--dfx-analytics-flame-tint);
+  color: #FF3D00;
+  border-color: rgba(255, 61, 0, 0.4);
 }
 
 /* Filters Bar */
@@ -171,6 +193,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
 }
 
 .analytics-filter-controls {
@@ -204,11 +227,12 @@
   font-weight: 500;
   outline: none;
   cursor: pointer;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .analytics-select:focus {
-  border-color: #FF6A00;
+  border-color: #FF3D00;
+  box-shadow: 0 0 0 3px rgba(255, 61, 0, 0.15);
 }
 
 .analytics-date-input {
@@ -220,17 +244,19 @@
   padding: 7px 10px;
   font-weight: 500;
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .analytics-date-input:focus {
-  border-color: #FF6A00;
+  border-color: #FF3D00;
+  box-shadow: 0 0 0 3px rgba(255, 61, 0, 0.15);
 }
 
+/* Quick Period Selectors (Range Pills) */
 .analytics-range-pills {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   background: var(--dfx-analytics-bg);
   padding: 4px;
   border-radius: 10px;
@@ -246,17 +272,19 @@
   padding: 6px 12px;
   border-radius: 7px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.analytics-range-pill.active {
-  background: var(--dfx-analytics-card-bg);
-  color: #FF6A00;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .analytics-range-pill:hover:not(.active) {
   color: var(--dfx-analytics-text-main);
+  background: rgba(255, 61, 0, 0.06);
+}
+
+.analytics-range-pill.active {
+  background: var(--dfx-flame-grad) !important;
+  color: #FFFFFF !important;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(255, 61, 0, 0.35);
 }
 
 /* 6 Stats Cards Grid */
@@ -293,12 +321,14 @@
   flex-direction: column;
   gap: 10px;
   position: relative;
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
 }
 
 .analytics-stat-card:hover {
-  border-color: #FF6A00;
+  border-color: #FF3D00;
   transform: translateY(-2px);
+  box-shadow: 0 8px 20px -4px rgba(255, 61, 0, 0.15);
 }
 
 .analytics-stat-top {
@@ -314,6 +344,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--dfx-analytics-flame-tint);
+  color: #FF3D00;
 }
 
 .analytics-stat-label {
@@ -329,6 +361,7 @@
   font-weight: 800;
   color: var(--dfx-analytics-text-main);
   line-height: 1.1;
+  font-family: var(--font-display, inherit);
 }
 
 .analytics-stat-sub {
@@ -381,11 +414,12 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
 }
 
 .analytics-panel:hover {
-  border-color: rgba(255, 106, 0, 0.4);
+  border-color: rgba(255, 61, 0, 0.4);
 }
 
 .analytics-panel-header {
@@ -458,6 +492,7 @@
   height: 100%;
   border-radius: 9999px;
   transition: width 0.3s ease;
+  background: var(--dfx-flame-grad);
 }
 
 /* Recent Trades Table Section */
@@ -469,6 +504,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
 }
 
 .analytics-trades-header {
@@ -487,7 +523,13 @@
   border: 1px solid var(--dfx-analytics-card-border);
   border-radius: 8px;
   padding: 6px 12px;
-  width: 240px;
+  width: 260px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.analytics-trades-search:focus-within {
+  border-color: #FF3D00;
+  box-shadow: 0 0 0 3px rgba(255, 61, 0, 0.15);
 }
 
 .analytics-trades-search input {
@@ -564,8 +606,8 @@
 }
 
 .analytics-badge-dir.long {
-  background: rgba(22, 163, 106, 0.12);
-  color: #16A36A;
+  background: rgba(22, 163, 74, 0.12);
+  color: #16A34A;
 }
 
 .analytics-badge-dir.short {
@@ -598,9 +640,41 @@
   font-weight: 700;
 }
 
-/* PRINT MEDIA QUERY FOR HIGH-FIDELITY PDF EXPORT */
+/* Dedicated Screen-hidden Print Header & Footer */
+.analytics-print-report-header,
+.analytics-print-footer,
+.analytics-trades-print-only {
+  display: none;
+}
+
+/* ==========================================================================
+   PRINT MEDIA QUERY FOR PROFESSIONAL MULTI-PAGE DFX PDF REPORT
+   Resolves the 1-page truncation bug and renders all sections, charts, tables
+   ========================================================================== */
 @media print {
-  /* Hide all dashboard navigation, sidebar, and non-essential buttons */
+  @page {
+    size: letter portrait;
+    margin: 12mm 10mm;
+  }
+
+  /* CRITICAL: Unlock all scroll and fixed-height ancestor containers */
+  html, body, #root, .dash-layout, .dash-body, .dash-main-scroll, .dash-main, .analytics-container {
+    height: auto !important;
+    min-height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+    display: block !important;
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    font-size: 10pt !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  /* Hide navigation, sidebar, interactive controls & screen elements */
   aside,
   header,
   nav,
@@ -609,55 +683,160 @@
   .analytics-btn-reset,
   .analytics-btn-export,
   .analytics-trades-search,
+  .analytics-filter-card,
+  .analytics-trades-screen-only,
+  .analytics-btn-toggle-trades,
   .dfx-sidebar,
   .dash-topbar,
-  .dash-nav {
+  .dash-pinned-header,
+  .dash-nav,
+  .side-user-container {
     display: none !important;
   }
 
-  body, html {
-    background: #FFFFFF !important;
-    color: #101828 !important;
-    font-size: 11pt !important;
+  .analytics-trades-print-only {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  /* Dedicated Professional DFX Print Report Header */
+  .analytics-print-report-header {
+    display: block !important;
+    margin-bottom: 18px !important;
+    border-bottom: 2px solid #E2E8F0 !important;
+    padding-bottom: 14px !important;
+    page-break-after: avoid !important;
+  }
+
+  .analytics-print-brand-bar {
+    height: 4px !important;
+    background: linear-gradient(90deg, #FF3D00 0%, #FF006E 100%) !important;
+    margin-bottom: 14px !important;
+    border-radius: 2px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .analytics-print-head-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .analytics-print-title {
+    font-size: 20pt !important;
+    font-weight: 800 !important;
+    color: #0F172A !important;
+    margin: 0 0 4px !important;
+    letter-spacing: -0.02em !important;
+  }
+
+  .analytics-print-subtitle {
+    font-size: 9.5pt !important;
+    color: #64748B !important;
     margin: 0 !important;
-    padding: 0 !important;
   }
 
-  .analytics-container {
-    gap: 16px !important;
-    padding: 0 !important;
+  .analytics-print-meta-grid {
+    display: flex !important;
+    gap: 20px !important;
+    font-size: 8.5pt !important;
+    color: #475569 !important;
+    text-align: right !important;
   }
 
+  .analytics-print-meta-item strong {
+    color: #0F172A !important;
+  }
+
+  /* Hide standard header card during print in favor of dedicated print header */
+  .analytics-header-card {
+    display: none !important;
+  }
+
+  /* Ensure card panels are cleanly paginated without being sliced */
   .analytics-panel,
-  .analytics-header-card,
   .analytics-stat-card,
-  .analytics-filter-card,
   .analytics-trades-card {
     background: #FFFFFF !important;
-    border: 1px solid #D0D5DD !important;
+    border: 1px solid #CBD5E1 !important;
     box-shadow: none !important;
+    break-inside: avoid !important;
     page-break-inside: avoid !important;
+    margin-bottom: 14px !important;
+    padding: 14px 16px !important;
   }
 
   .analytics-stats-grid {
+    display: grid !important;
     grid-template-columns: repeat(6, 1fr) !important;
+    gap: 10px !important;
+    margin-bottom: 16px !important;
+    page-break-inside: avoid !important;
+  }
+
+  .analytics-stat-value {
+    font-size: 15pt !important;
+    color: #0F172A !important;
   }
 
   .analytics-row-70-30,
   .analytics-row-50-50,
   .analytics-row-60-40,
   .analytics-row-3col {
-    display: flex !important;
-    flex-direction: row !important;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
     gap: 12px !important;
+    page-break-inside: avoid !important;
   }
 
-  .analytics-panel {
-    flex: 1 !important;
+  .analytics-row-3col {
+    grid-template-columns: repeat(3, 1fr) !important;
   }
 
-  .recharts-responsive-container {
+  .analytics-chart-container {
+    min-height: 200px !important;
+    height: 200px !important;
+  }
+
+  /* Table Multi-Page Formatting */
+  .analytics-trades-card {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+    page-break-before: auto !important;
+  }
+
+  .analytics-trades-table {
     width: 100% !important;
   }
-}
 
+  .analytics-trades-table thead {
+    display: table-header-group !important;
+  }
+
+  .analytics-trades-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .analytics-trades-table th,
+  .analytics-trades-table td {
+    padding: 6px 8px !important;
+    font-size: 8pt !important;
+    color: #0F172A !important;
+    border-bottom: 1px solid #E2E8F0 !important;
+  }
+
+  /* Print Footer */
+  .analytics-print-footer {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    margin-top: 24px !important;
+    padding-top: 10px !important;
+    border-top: 1px solid #E2E8F0 !important;
+    font-size: 8pt !important;
+    color: #64748B !important;
+    page-break-inside: avoid !important;
+  }
+}

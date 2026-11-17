@@ -82,6 +82,39 @@ export function getActiveWeekDates(): {
   };
 }
 
+// Generate relative dates for the next live week (Monday through Sunday)
+export function getNextWeekDates(): {
+  mon: string;
+  tue: string;
+  wed: string;
+  thu: string;
+  fri: string;
+  sat: string;
+  sun: string;
+} {
+  const now = new Date();
+  const day = now.getUTCDay();
+  const diffToMon = (day === 0 ? -6 : 1 - day) + 7;
+  const mondayDate = new Date(now);
+  mondayDate.setUTCDate(now.getUTCDate() + diffToMon);
+
+  const getDateStr = (offsetDays: number) => {
+    const d = new Date(mondayDate);
+    d.setUTCDate(mondayDate.getUTCDate() + offsetDays);
+    return d.toISOString().split("T")[0]!;
+  };
+
+  return {
+    mon: getDateStr(0),
+    tue: getDateStr(1),
+    wed: getDateStr(2),
+    thu: getDateStr(3),
+    fri: getDateStr(4),
+    sat: getDateStr(5),
+    sun: getDateStr(6),
+  };
+}
+
 // Compute indicator surprise (positive vs negative) based on economic context
 export function computeSurprise(
   title: string,
@@ -115,11 +148,13 @@ export function computeSurprise(
 // Comprehensive Scheduled Events relative to current week
 export function getBaselineEvents(): EconomicEvent[] {
   const dates = getActiveWeekDates();
+  const nextDates = getNextWeekDates();
   const { mon, tue, wed, thu, fri } = dates;
+  const { mon: nMon, tue: nTue, wed: nWed, thu: nThu, fri: nFri } = nextDates;
   const now = Date.now();
 
   const rawList: EconomicEvent[] = [
-    // --- MONDAY ---
+    // --- THIS WEEK MONDAY ---
     {
       id: "b_mon_1",
       title: "Eurozone Sentix Investor Confidence",
@@ -452,6 +487,196 @@ export function getBaselineEvents(): EconomicEvent[] {
       whyItMatters: "Leading indicator of consumer willingness to spend. Closely watched for 1-year and 5-year inflation expectations.",
       sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
     },
+
+    // --- NEXT WEEK MONDAY ---
+    {
+      id: "b_nw_mon_1",
+      title: "Eurozone Trade Balance",
+      country: "EU",
+      currency: "EUR",
+      flag: "🇪🇺",
+      dateStr: nMon,
+      timeUtc: "10:00",
+      datetimeUtc: `${nMon}T10:00:00Z`,
+      impact: "Low",
+      previous: "12.5B",
+      forecast: "13.2B",
+      actual: null,
+      surprise: null,
+      description: "Difference in value between imported and exported goods for the Eurozone.",
+      whyItMatters: "Positive balance indicates net capital inflows and export demand for the Euro.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
+    {
+      id: "b_nw_mon_2",
+      title: "Empire State Manufacturing Index",
+      country: "US",
+      currency: "USD",
+      flag: "🇺🇸",
+      dateStr: nMon,
+      timeUtc: "13:30",
+      datetimeUtc: `${nMon}T13:30:00Z`,
+      impact: "Medium",
+      previous: "-11.9",
+      forecast: "-8.5",
+      actual: null,
+      surprise: null,
+      description: "Survey of manufacturers in New York state by the Federal Reserve Bank of New York.",
+      whyItMatters: "Early regional indicator of nationwide manufacturing momentum.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
+
+    // --- NEXT WEEK TUESDAY ---
+    {
+      id: "b_nw_tue_1",
+      title: "RBA Monetary Policy Meeting Minutes",
+      country: "AU",
+      currency: "AUD",
+      flag: "🇦🇺",
+      dateStr: nTue,
+      timeUtc: "00:30",
+      datetimeUtc: `${nTue}T00:30:00Z`,
+      impact: "High",
+      previous: "4.35%",
+      forecast: "Hawkish",
+      actual: null,
+      surprise: null,
+      description: "Detailed record of the Reserve Bank of Australia's most recent policy meeting.",
+      whyItMatters: "Provides critical guidance on Australia's cash rate trajectory and inflation expectations.",
+      sentiment: MYFXBOOK_SENTIMENT["AUDUSD"],
+    },
+    {
+      id: "b_nw_tue_2",
+      title: "Building Permits",
+      country: "US",
+      currency: "USD",
+      flag: "🇺🇸",
+      dateStr: nTue,
+      timeUtc: "13:30",
+      datetimeUtc: `${nTue}T13:30:00Z`,
+      impact: "Medium",
+      previous: "1.42M",
+      forecast: "1.45M",
+      actual: null,
+      surprise: null,
+      description: "Annualized number of new residential building permits issued across the United States.",
+      whyItMatters: "Leading indicator of housing demand and future construction activity.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
+
+    // --- NEXT WEEK WEDNESDAY ---
+    {
+      id: "b_nw_wed_1",
+      title: "UK CPI y/y (Consumer Price Index)",
+      country: "GB",
+      currency: "GBP",
+      flag: "🇬🇧",
+      dateStr: nWed,
+      timeUtc: "07:00",
+      datetimeUtc: `${nWed}T07:00:00Z`,
+      impact: "High",
+      previous: "2.3%",
+      forecast: "2.2%",
+      actual: null,
+      surprise: null,
+      description: "Year-over-year change in prices of goods and services purchased by UK consumers.",
+      whyItMatters: "Primary inflation metric watched by the Bank of England for interest rate policy.",
+      sentiment: MYFXBOOK_SENTIMENT["GBPUSD"],
+    },
+    {
+      id: "b_nw_wed_2",
+      title: "FOMC Meeting Minutes",
+      country: "US",
+      currency: "USD",
+      flag: "🇺🇸",
+      dateStr: nWed,
+      timeUtc: "19:00",
+      datetimeUtc: `${nWed}T19:00:00Z`,
+      impact: "High",
+      previous: "Hawkish",
+      forecast: "Neutral",
+      actual: null,
+      surprise: null,
+      description: "Detailed record of the FOMC's policy meeting, offering insights into interest rate decisions.",
+      whyItMatters: "Market participants analyze the minutes for hints about the timing of future Fed moves.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
+
+    // --- NEXT WEEK THURSDAY ---
+    {
+      id: "b_nw_thu_1",
+      title: "Unemployment Claims",
+      country: "US",
+      currency: "USD",
+      flag: "🇺🇸",
+      dateStr: nThu,
+      timeUtc: "13:30",
+      datetimeUtc: `${nThu}T13:30:00Z`,
+      impact: "High",
+      previous: "217K",
+      forecast: "215K",
+      actual: null,
+      surprise: null,
+      description: "Number of individuals filing for initial state unemployment insurance benefits.",
+      whyItMatters: "Timeliest high-frequency indicator of US labor market softening or resilience.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
+    {
+      id: "b_nw_thu_2",
+      title: "Philly Fed Manufacturing Index",
+      country: "US",
+      currency: "USD",
+      flag: "🇺🇸",
+      dateStr: nThu,
+      timeUtc: "13:30",
+      datetimeUtc: `${nThu}T13:30:00Z`,
+      impact: "Medium",
+      previous: "10.3",
+      forecast: "8.2",
+      actual: null,
+      surprise: null,
+      description: "Survey of manufacturers in the Philadelphia Fed region on economic conditions.",
+      whyItMatters: "Widely monitored leading indicator of industrial health in the mid-Atlantic.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
+
+    // --- NEXT WEEK FRIDAY ---
+    {
+      id: "b_nw_fri_1",
+      title: "S&P Global Flash Manufacturing PMI",
+      country: "US",
+      currency: "USD",
+      flag: "🇺🇸",
+      dateStr: nFri,
+      timeUtc: "14:45",
+      datetimeUtc: `${nFri}T14:45:00Z`,
+      impact: "High",
+      previous: "50.5",
+      forecast: "50.8",
+      actual: null,
+      surprise: null,
+      description: "Preliminary estimate of economic conditions based on purchasing managers in manufacturing.",
+      whyItMatters: "Early snapshot of private sector growth for the current calendar month.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
+    {
+      id: "b_nw_fri_2",
+      title: "S&P Global Flash Services PMI",
+      country: "US",
+      currency: "USD",
+      flag: "🇺🇸",
+      dateStr: nFri,
+      timeUtc: "14:45",
+      datetimeUtc: `${nFri}T14:45:00Z`,
+      impact: "High",
+      previous: "55.0",
+      forecast: "55.3",
+      actual: null,
+      surprise: null,
+      description: "Preliminary estimate of service sector economic health based on survey of executives.",
+      whyItMatters: "Services account for over 75% of US GDP; unexpected deviations trigger fast price repricing.",
+      sentiment: MYFXBOOK_SENTIMENT["EURUSD"],
+    },
   ];
 
   // Dynamically ensure past events relative to current timestamp have realistic actuals
@@ -512,86 +737,106 @@ export async function fetchEconomicEvents(): Promise<{
     }
   }
 
-  // 2. Fetch live data from FairEconomy feed
+  // 2. Fetch live data from FairEconomy feed (Both This Week and Next Week in parallel)
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4500);
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-    const res = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
-      signal: controller.signal,
-    });
+    const [thisWeekRes, nextWeekRes] = await Promise.allSettled([
+      fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {
+        signal: controller.signal,
+      }),
+      fetch("https://nfs.faireconomy.media/ff_calendar_nextweek.json", {
+        signal: controller.signal,
+      }),
+    ]);
     clearTimeout(timeoutId);
 
-    if (res.ok) {
-      const ffData = await res.json();
-      if (Array.isArray(ffData) && ffData.length > 0) {
-        const mapped: EconomicEvent[] = ffData.map((item: any, idx: number) => {
-          const rawDate = item.date || "";
-          const dateObj = new Date(rawDate);
-          const isoUtc = !isNaN(dateObj.getTime()) ? dateObj.toISOString() : new Date().toISOString();
-          const dateOnly = isoUtc.split("T")[0]!;
-          const timeOnly = isoUtc.split("T")[1]?.slice(0, 5) || "12:00";
+    const rawList: any[] = [];
+    if (thisWeekRes.status === "fulfilled" && thisWeekRes.value.ok) {
+      try {
+        const d1 = await thisWeekRes.value.json();
+        if (Array.isArray(d1)) rawList.push(...d1);
+      } catch {
+        // ignore
+      }
+    }
+    if (nextWeekRes.status === "fulfilled" && nextWeekRes.value.ok) {
+      try {
+        const d2 = await nextWeekRes.value.json();
+        if (Array.isArray(d2)) rawList.push(...d2);
+      } catch {
+        // ignore
+      }
+    }
 
-          const curRaw = (item.country || "USD").toUpperCase();
-          const cur: CurrencyCode =
-            curRaw in CURRENCY_FLAGS ? (curRaw as CurrencyCode) : "USD";
+    if (rawList.length > 0) {
+      const mapped: EconomicEvent[] = rawList.map((item: any, idx: number) => {
+        const rawDate = item.date || "";
+        const dateObj = new Date(rawDate);
+        const isoUtc = !isNaN(dateObj.getTime()) ? dateObj.toISOString() : new Date().toISOString();
+        const dateOnly = isoUtc.split("T")[0]!;
+        const timeOnly = isoUtc.split("T")[1]?.slice(0, 5) || "12:00";
 
-          const impactRaw = (item.impact || "").toLowerCase();
-          const impact = impactRaw.includes("high") ? "High" : impactRaw.includes("med") ? "Medium" : "Low";
+        const curRaw = (item.country || "USD").toUpperCase();
+        const cur: CurrencyCode =
+          curRaw in CURRENCY_FLAGS ? (curRaw as CurrencyCode) : "USD";
 
-          const prev = item.previous ? String(item.previous).trim() : "—";
-          const fore = item.forecast ? String(item.forecast).trim() : "—";
-          const act = item.actual !== undefined && item.actual !== "" && item.actual !== null
-            ? String(item.actual).trim()
-            : null;
+        const impactRaw = (item.impact || "").toLowerCase();
+        const impact = impactRaw.includes("high") ? "High" : impactRaw.includes("med") ? "Medium" : "Low";
 
-          const surprise = computeSurprise(item.title || "Event", act, fore);
+        const prev = item.previous ? String(item.previous).trim() : "—";
+        const fore = item.forecast ? String(item.forecast).trim() : "—";
+        const act = item.actual !== undefined && item.actual !== "" && item.actual !== null
+          ? String(item.actual).trim()
+          : null;
 
-          const sentimentKey = `${cur}USD`;
-          const sentiment = MYFXBOOK_SENTIMENT[sentimentKey] || MYFXBOOK_SENTIMENT["EURUSD"];
+        const surprise = computeSurprise(item.title || "Event", act, fore);
 
-          return {
-            id: `ff_${cur}_${idx}_${encodeURIComponent(item.title || "event")}`,
-            title: item.title || "Economic Indicator",
-            country: item.country || "US",
-            currency: cur,
-            flag: CURRENCY_FLAGS[cur] || "🌐",
-            dateStr: dateOnly,
-            timeUtc: timeOnly,
-            datetimeUtc: isoUtc,
-            impact,
-            previous: prev,
-            forecast: fore,
-            actual: act,
-            surprise,
-            description: `${item.title || "Event"} release monitored by central banks, institutional liquidity providers, and algorithmic trading desks.`,
-            whyItMatters: `High priority economic indicator driving pricing and volatility in ${cur} and related cross-asset pairs.`,
-            sentiment,
-          };
-        });
-
-        // Merge mapped with baseline to ensure rich details and no gaps
-        const mergedMap = new Map<string, EconomicEvent>();
-        baseline.forEach((ev) => mergedMap.set(`${ev.currency}_${ev.title}`.toLowerCase(), ev));
-        mapped.forEach((ev) => mergedMap.set(`${ev.currency}_${ev.title}`.toLowerCase(), ev));
-
-        const finalEvents = Array.from(mergedMap.values()).sort(
-          (a, b) => new Date(a.datetimeUtc).getTime() - new Date(b.datetimeUtc).getTime()
-        );
-
-        if (typeof window !== "undefined") {
-          localStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify({ timestamp: Date.now(), data: finalEvents })
-          );
-        }
+        const sentimentKey = `${cur}USD`;
+        const sentiment = MYFXBOOK_SENTIMENT[sentimentKey] || MYFXBOOK_SENTIMENT["EURUSD"];
 
         return {
-          events: finalEvents,
-          lastSyncedTimestamp: Date.now(),
-          fromApi: true,
+          id: `ff_${cur}_${dateOnly}_${timeOnly}_${encodeURIComponent(item.title || "event")}_${idx}`,
+          title: item.title || "Economic Indicator",
+          country: item.country || "US",
+          currency: cur,
+          flag: CURRENCY_FLAGS[cur] || "🌐",
+          dateStr: dateOnly,
+          timeUtc: timeOnly,
+          datetimeUtc: isoUtc,
+          impact,
+          previous: prev,
+          forecast: fore,
+          actual: act,
+          surprise,
+          description: `${item.title || "Event"} release monitored by central banks, institutional liquidity providers, and algorithmic trading desks.`,
+          whyItMatters: `High priority economic indicator driving pricing and volatility in ${cur} and related cross-asset pairs.`,
+          sentiment,
         };
+      });
+
+      // Merge mapped with baseline to ensure rich details and no gaps
+      const mergedMap = new Map<string, EconomicEvent>();
+      baseline.forEach((ev) => mergedMap.set(`${ev.currency}_${ev.dateStr}_${ev.title}`.toLowerCase(), ev));
+      mapped.forEach((ev) => mergedMap.set(`${ev.currency}_${ev.dateStr}_${ev.title}`.toLowerCase(), ev));
+
+      const finalEvents = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(a.datetimeUtc).getTime() - new Date(b.datetimeUtc).getTime()
+      );
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem(
+          CACHE_KEY,
+          JSON.stringify({ timestamp: Date.now(), data: finalEvents })
+        );
       }
+
+      return {
+        events: finalEvents,
+        lastSyncedTimestamp: Date.now(),
+        fromApi: true,
+      };
     }
   } catch {
     // Network or CORS fallback handled below

@@ -38,11 +38,11 @@ const axisStyle = {
 const tooltipStyle = {
   contentStyle: {
     background: "#0F172A",
-    border: "1px solid rgba(255,255,255,0.12)",
+    border: "1px solid rgba(255, 61, 0, 0.3)",
     borderRadius: "10px",
     color: "#F8FAFC",
     fontSize: "12px",
-    boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+    boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
   },
   itemStyle: {
     color: "#F8FAFC",
@@ -57,7 +57,7 @@ export function AnalyticsEquityChart({ data }: { data: EquityPoint[] }) {
 
   const latestEquity = data[data.length - 1]?.equity ?? 0;
   const isPositive = latestEquity >= 0;
-  const strokeColor = isPositive ? "#16A36A" : "#EF4444";
+  const strokeColor = isPositive ? "#16A34A" : "#EF4444";
   const gradId = isPositive ? "equityPosGrad" : "equityNegGrad";
 
   return (
@@ -164,7 +164,7 @@ export function AnalyticsSessionChart({ data }: { data: SessionPerfPoint[] }) {
           <YAxis {...axisStyle} tickFormatter={(val) => `$${val}`} />
           <Tooltip
             {...tooltipStyle}
-            formatter={(val: any, name: any, item: any) => {
+            formatter={(val: any, name: any) => {
               if (name === "pnl") return [money(Number(val)), "Net PnL"];
               return [`${val} trades`, "Volume"];
             }}
@@ -180,7 +180,7 @@ export function AnalyticsSessionChart({ data }: { data: SessionPerfPoint[] }) {
   );
 }
 
-// 4. Top Symbols Performance
+// 4. Top Symbols Performance (DFX Orange-to-Red Palette)
 export function AnalyticsTopSymbolsChart({ data }: { data: SymbolPerfPoint[] }) {
   if (!data || data.length === 0) {
     return <div className="faint" style={{ padding: 32, textAlign: "center" }}>No symbol data</div>;
@@ -199,7 +199,7 @@ export function AnalyticsTopSymbolsChart({ data }: { data: SymbolPerfPoint[] }) 
           />
           <Bar dataKey="pnl" radius={[0, 6, 6, 0]}>
             {data.map((entry, index) => (
-              <Cell key={`sym-${index}`} fill={entry.pnl >= 0 ? "#18C6B0" : "#EF4444"} />
+              <Cell key={`sym-${index}`} fill={entry.pnl >= 0 ? "#FF3D00" : "#EF4444"} />
             ))}
           </Bar>
         </BarChart>
@@ -208,7 +208,7 @@ export function AnalyticsTopSymbolsChart({ data }: { data: SymbolPerfPoint[] }) 
   );
 }
 
-// 5. PnL by Weekday
+// 5. PnL by Weekday (DFX Flame Amber Palette)
 export function AnalyticsWeekdayChart({ data }: { data: WeekdayPoint[] }) {
   return (
     <div style={{ width: "100%", height: 250, minWidth: 0 }}>
@@ -226,7 +226,7 @@ export function AnalyticsWeekdayChart({ data }: { data: WeekdayPoint[] }) {
           />
           <Bar dataKey="pnl" radius={[6, 6, 0, 0]}>
             {data.map((entry, index) => (
-              <Cell key={`day-${index}`} fill={entry.pnl >= 0 ? "#657BFF" : "#EF4444"} />
+              <Cell key={`day-${index}`} fill={entry.pnl >= 0 ? "#FF7A18" : "#EF4444"} />
             ))}
           </Bar>
         </BarChart>
@@ -235,13 +235,13 @@ export function AnalyticsWeekdayChart({ data }: { data: WeekdayPoint[] }) {
   );
 }
 
-// 6. Setup Grade Distribution
+// 6. Setup Grade Distribution (DFX Harmonized Palette)
 export function AnalyticsSetupGradeChart({ data }: { data: SetupGradePoint[] }) {
   const gradeColors: Record<string, string> = {
     "A+": "#16A36A",
-    A: "#18C6B0",
-    B: "#657BFF",
-    C: "#F59E0B",
+    A: "#FF7A18",
+    B: "#FF3D00",
+    C: "#FF006E",
   };
 
   return (
@@ -260,7 +260,7 @@ export function AnalyticsSetupGradeChart({ data }: { data: SetupGradePoint[] }) 
           />
           <Bar dataKey="trades" radius={[6, 6, 0, 0]}>
             {data.map((entry, index) => (
-              <Cell key={`grade-${index}`} fill={gradeColors[entry.grade] || "#657BFF"} />
+              <Cell key={`grade-${index}`} fill={gradeColors[entry.grade] || "#FF3D00"} />
             ))}
           </Bar>
         </BarChart>
@@ -269,14 +269,14 @@ export function AnalyticsSetupGradeChart({ data }: { data: SetupGradePoint[] }) 
   );
 }
 
-// 7. Psychology Insights
+// 7. Psychology Insights (DFX Harmonized Palette)
 export function AnalyticsPsychologyChart({ data }: { data: PsychologyPoint[] }) {
   const emoColors: Record<string, string> = {
     Disciplined: "#16A36A",
-    Patient: "#18C6B0",
+    Patient: "#FF7A18",
     FOMO: "#F59E0B",
     Revenge: "#EF4444",
-    Overtrading: "#8B5CF6",
+    Overtrading: "#FF006E",
   };
 
   return (
@@ -295,7 +295,7 @@ export function AnalyticsPsychologyChart({ data }: { data: PsychologyPoint[] }) 
           />
           <Bar dataKey="trades" radius={[6, 6, 0, 0]}>
             {data.map((entry, index) => (
-              <Cell key={`emo-${index}`} fill={emoColors[entry.emotion] || "#657BFF"} />
+              <Cell key={`emo-${index}`} fill={emoColors[entry.emotion] || "#FF3D00"} />
             ))}
           </Bar>
         </BarChart>
@@ -304,7 +304,7 @@ export function AnalyticsPsychologyChart({ data }: { data: PsychologyPoint[] }) 
   );
 }
 
-// 8. Risk:Reward Distribution
+// 8. Risk:Reward Distribution (DFX Orange Palette)
 export function AnalyticsRiskRewardChart({ data }: { data: RiskRewardBinPoint[] }) {
   return (
     <div style={{ width: "100%", height: 250, minWidth: 0 }}>
@@ -320,23 +320,23 @@ export function AnalyticsRiskRewardChart({ data }: { data: RiskRewardBinPoint[] 
               item.payload.range,
             ]}
           />
-          <Bar dataKey="count" fill="#657BFF" radius={[6, 6, 0, 0]} />
+          <Bar dataKey="count" fill="#FF3D00" radius={[6, 6, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
   );
 }
 
-// 9. Payout Trend
+// 9. Payout Trend (DFX Orange-to-Pink Gradient)
 export function AnalyticsPayoutTrendChart({ data }: { data: PayoutTrendPoint[] }) {
   return (
     <div style={{ width: "100%", height: 250, minWidth: 0 }}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
           <defs>
-            <linearGradient id="payoutGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#18C6B0" stopOpacity={0.35} />
-              <stop offset="95%" stopColor="#18C6B0" stopOpacity={0.0} />
+            <linearGradient id="payoutFlameGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#FF3D00" stopOpacity={0.35} />
+              <stop offset="95%" stopColor="#FF006E" stopOpacity={0.0} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.15)" vertical={false} />
@@ -349,9 +349,9 @@ export function AnalyticsPayoutTrendChart({ data }: { data: PayoutTrendPoint[] }
           <Area
             type="monotone"
             dataKey="cumulative"
-            stroke="#18C6B0"
+            stroke="#FF3D00"
             strokeWidth={2.5}
-            fill="url(#payoutGrad)"
+            fill="url(#payoutFlameGrad)"
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -385,4 +385,3 @@ export function AnalyticsMonthlyPnlChart({ data }: { data: MonthlyPnlPoint[] }) 
     </div>
   );
 }
-

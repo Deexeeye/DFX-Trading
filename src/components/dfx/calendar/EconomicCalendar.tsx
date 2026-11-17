@@ -16,7 +16,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { CurrencyCode, ImpactLevel, DateHorizon, EconomicEvent } from "./types";
+import type { CurrencyCode, ImpactLevel, DateHorizon, StatusFilter, EconomicEvent } from "./types";
 import {
   CURRENCY_FLAGS,
   COMMON_TIMEZONES,
@@ -28,6 +28,7 @@ import {
   getActiveMarketSessions,
   playChimeSound,
 } from "./data";
+import { AdvancedDatePickerModal } from "./AdvancedDatePickerModal";
 import { toast } from "sonner";
 import "./calendar.css";
 
@@ -45,9 +46,17 @@ export function EconomicCalendar() {
   // Filters & State
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>("ALL");
   const [selectedImpact, setSelectedImpact] = useState<ImpactLevel>("All");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [dateHorizon, setDateHorizon] = useState<DateHorizon>("today");
   const [searchQuery, setSearchQuery] = useState("");
   const [timezone, setTimezone] = useState("local");
+
+  // Date Range Picker Modal state
+  const [isRangeModalOpen, setIsRangeModalOpen] = useState(false);
+  const [customRange, setCustomRange] = useState<{ startDate: string; endDate: string }>({
+    startDate: new Date().toISOString().split("T")[0]!,
+    endDate: new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0]!,
+  });
 
   // Sorting
   const [sortField, setSortField] = useState<"datetimeUtc" | "currency" | "impact">("datetimeUtc");
@@ -119,8 +128,25 @@ export function EconomicCalendar() {
     return getCurrentInTz(now, timezone);
   }, [now, timezone]);
 
+  const yesterdayTzDateStr = useMemo(() => {
+    return getCurrentInTz(now - 86400000, timezone).dateStr;
+  }, [now, timezone]);
+
   const tomorrowTzDateStr = useMemo(() => {
     return getCurrentInTz(now + 86400000, timezone).dateStr;
+  }, [now, timezone]);
+
+  const weekBounds = useMemo(() => {
+    const nowD = new Date(now);
+    const dayOfWeek = nowD.getUTCDay();
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const thisMonStr = getCurrentInTz(now + diffToMon * 86400000, timezone).dateStr;
+    const thisSunStr = getCurrentInTz(now + (diffToMon + 6) * 86400000, timezone).dateStr;
+
+    const nextMonStr = getCurrentInTz(now + (diffToMon + 7) * 86400000, timezone).dateStr;
+    const nextSunStr = getCurrentInTz(now + (diffToMon + 13) * 86400000, timezone).dateStr;
+
+    return { thisMonStr, thisSunStr, nextMonStr, nextSunStr };
   }, [now, timezone]);
 
   // Active Market Sessions (London, New York, Tokyo, Sydney)
@@ -169,8 +195,26 @@ export function EconomicCalendar() {
       result = result.filter((e: EconomicEvent) => e.impact === selectedImpact);
     }
 
+    // Status Filter (Upcoming vs Released)
+    if (statusFilter === "Upcoming") {
+      result = result.filter((e: EconomicEvent) => {
+        const diffMs = new Date(e.datetimeUtc).getTime() - now;
+        return diffMs >= -60000 || e.actual === null;
+      });
+    } else if (statusFilter === "Released") {
+      result = result.filter((e: EconomicEvent) => {
+        const diffMs = new Date(e.datetimeUtc).getTime() - now;
+        return diffMs < -60000 || e.actual !== null;
+      });
+    }
+
     // Date Horizon Filter (Using accurate date in the selected timezone)
-    if (dateHorizon === "today") {
+    if (dateHorizon === "yesterday") {
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate === yesterdayTzDateStr;
+      });
+    } else if (dateHorizon === "today") {
       result = result.filter((e: EconomicEvent) => {
         const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
         return evDate === currentTzInfo.dateStr;
@@ -180,25 +224,25 @@ export function EconomicCalendar() {
         const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
         return evDate === tomorrowTzDateStr;
       });
+    } else if (dateHorizon === "this_week") {
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate >= weekBounds.thisMonStr && evDate <= weekBounds.thisSunStr;
+      });
+    } else if (dateHorizon === "next_week") {
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate >= weekBounds.nextMonStr && evDate <= weekBounds.nextSunStr;
+      });
+    } else if (dateHorizon === "custom") {
+      result = result.filter((e: EconomicEvent) => {
+        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+        return evDate >= customRange.startDate && evDate <= customRange.endDate;
+      });
     } else if (dateHorizon === "previous") {
       result = result.filter((e: EconomicEvent) => {
         const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
         return evDate < currentTzInfo.dateStr;
-      });
-    } else if (dateHorizon === "this_week") {
-      // Current calendar week (Monday to Sunday in selected timezone)
-      const nowD = new Date(now);
-      const dayOfWeek = nowD.getUTCDay(); // 0 Sun, 1 Mon
-      const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-      const monEpoch = now + diffToMon * 86400000;
-      const sunEpoch = monEpoch + 6 * 86400000;
-
-      const monStr = getCurrentInTz(monEpoch, timezone).dateStr;
-      const sunStr = getCurrentInTz(sunEpoch, timezone).dateStr;
-
-      result = result.filter((e: EconomicEvent) => {
-        const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
-        return evDate >= monStr && evDate <= sunStr;
       });
     }
 
@@ -233,47 +277,52 @@ export function EconomicCalendar() {
     events,
     selectedCurrency,
     selectedImpact,
+    statusFilter,
     dateHorizon,
+    customRange,
     searchQuery,
     sortField,
     sortAsc,
     timezone,
+    yesterdayTzDateStr,
     currentTzInfo.dateStr,
     tomorrowTzDateStr,
+    weekBounds,
     now,
   ]);
 
   // Tab Badge Counts
   const tabCounts = useMemo(() => {
+    let yesterdayCount = 0;
     let todayCount = 0;
     let tomorrowCount = 0;
-    let previousCount = 0;
     let thisWeekCount = 0;
-
-    const nowD = new Date(now);
-    const dayOfWeek = nowD.getUTCDay();
-    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const monEpoch = now + diffToMon * 86400000;
-    const sunEpoch = monEpoch + 6 * 86400000;
-    const monStr = getCurrentInTz(monEpoch, timezone).dateStr;
-    const sunStr = getCurrentInTz(sunEpoch, timezone).dateStr;
+    let nextWeekCount = 0;
+    let customCount = 0;
+    let previousCount = 0;
 
     events.forEach((e: EconomicEvent) => {
       const evDate = formatDateInTz(e.datetimeUtc, timezone).dateStr;
+      if (evDate === yesterdayTzDateStr) yesterdayCount++;
       if (evDate === currentTzInfo.dateStr) todayCount++;
       if (evDate === tomorrowTzDateStr) tomorrowCount++;
+      if (evDate >= weekBounds.thisMonStr && evDate <= weekBounds.thisSunStr) thisWeekCount++;
+      if (evDate >= weekBounds.nextMonStr && evDate <= weekBounds.nextSunStr) nextWeekCount++;
+      if (evDate >= customRange.startDate && evDate <= customRange.endDate) customCount++;
       if (evDate < currentTzInfo.dateStr) previousCount++;
-      if (evDate >= monStr && evDate <= sunStr) thisWeekCount++;
     });
 
     return {
+      yesterday: yesterdayCount,
       today: todayCount,
       tomorrow: tomorrowCount,
-      previous: previousCount,
       thisWeek: thisWeekCount,
+      nextWeek: nextWeekCount,
+      custom: customCount,
+      previous: previousCount,
       all: events.length,
     };
-  }, [events, timezone, currentTzInfo.dateStr, tomorrowTzDateStr, now]);
+  }, [events, timezone, yesterdayTzDateStr, currentTzInfo.dateStr, tomorrowTzDateStr, weekBounds, customRange]);
 
   // Next Major Upcoming High-Impact Event
   const nextMajorEvent = useMemo(() => {
@@ -376,12 +425,18 @@ export function EconomicCalendar() {
             <span>LIVE MARKET SESSION</span>
           </div>
           <h2 className="dfx-cal-session-date-display">
-            {dateHorizon === "today"
+            {dateHorizon === "yesterday"
+              ? "Yesterday's Economic Releases"
+              : dateHorizon === "today"
               ? currentTzInfo.fullDate
               : dateHorizon === "tomorrow"
               ? "Tomorrow's Schedule"
               : dateHorizon === "this_week"
               ? "This Week's Economic Horizon"
+              : dateHorizon === "next_week"
+              ? "Next Week's Macro Outlook"
+              : dateHorizon === "custom"
+              ? `Custom Range: ${customRange.startDate} to ${customRange.endDate}`
               : dateHorizon === "previous"
               ? "Historical / Completed Releases"
               : "All Economic Events"}
@@ -428,10 +483,18 @@ export function EconomicCalendar() {
           <div className="dfx-cal-horizon-tabs">
             <button
               type="button"
+              className={`dfx-cal-tab-btn ${dateHorizon === "yesterday" ? "active" : ""}`}
+              onClick={() => setDateHorizon("yesterday")}
+            >
+              <span>Yesterday</span>
+              <span className="dfx-cal-tab-count">{tabCounts.yesterday}</span>
+            </button>
+            <button
+              type="button"
               className={`dfx-cal-tab-btn ${dateHorizon === "today" ? "active" : ""}`}
               onClick={() => setDateHorizon("today")}
             >
-              <span>Today's Events</span>
+              <span>Today</span>
               <span className="dfx-cal-tab-count">{tabCounts.today}</span>
             </button>
             <button
@@ -452,19 +515,38 @@ export function EconomicCalendar() {
             </button>
             <button
               type="button"
-              className={`dfx-cal-tab-btn ${dateHorizon === "previous" ? "active" : ""}`}
-              onClick={() => setDateHorizon("previous")}
+              className={`dfx-cal-tab-btn ${dateHorizon === "next_week" ? "active" : ""}`}
+              onClick={() => setDateHorizon("next_week")}
             >
-              <span>Previous</span>
-              <span className="dfx-cal-tab-count">{tabCounts.previous}</span>
+              <span>Next Week</span>
+              <span className="dfx-cal-tab-count">{tabCounts.nextWeek}</span>
             </button>
             <button
               type="button"
-              className={`dfx-cal-tab-btn ${dateHorizon === "all" ? "active" : ""}`}
-              onClick={() => setDateHorizon("all")}
+              className={`dfx-cal-tab-btn ${dateHorizon === "custom" ? "active" : ""}`}
+              onClick={() => {
+                setDateHorizon("custom");
+                setIsRangeModalOpen(true);
+              }}
             >
-              <span>All Events</span>
-              <span className="dfx-cal-tab-count">{tabCounts.all}</span>
+              <span>Custom Range</span>
+              {dateHorizon === "custom" && <span className="dfx-cal-tab-count">{tabCounts.custom}</span>}
+            </button>
+            <button
+              type="button"
+              className={`dfx-cal-btn-icon ${isRangeModalOpen || dateHorizon === "custom" ? "active" : ""}`}
+              onClick={() => setIsRangeModalOpen(true)}
+              title="Open Advanced Date Range Picker"
+              style={{
+                marginLeft: 2,
+                borderRadius: 8,
+                height: 33,
+                width: 36,
+                background: dateHorizon === "custom" ? "linear-gradient(110deg, #FF5A00 0%, #FF006E 100%)" : undefined,
+                color: dateHorizon === "custom" ? "#FFFFFF" : undefined,
+              }}
+            >
+              <CalendarIcon size={15} />
             </button>
           </div>
 
@@ -511,7 +593,7 @@ export function EconomicCalendar() {
           </div>
         </div>
 
-        {/* Row 3: Impact Pills & Timezone Selector */}
+        {/* Row 3: Impact Pills, Status Filter & Timezone Selector */}
         <div className="dfx-cal-filters-row sub-row">
           {/* Impact Filter */}
           <div className="dfx-cal-filter-block">
@@ -547,6 +629,34 @@ export function EconomicCalendar() {
               >
                 <span className="dfx-cal-impact-dot low" />
                 <span>Low</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Status Filter */}
+          <div className="dfx-cal-filter-block">
+            <span className="dfx-cal-filter-label">Status:</span>
+            <div className="dfx-cal-impact-pills">
+              <button
+                type="button"
+                className={`dfx-cal-impact-btn ${statusFilter === "All" ? "active" : ""}`}
+                onClick={() => setStatusFilter("All")}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                className={`dfx-cal-impact-btn ${statusFilter === "Upcoming" ? "active" : ""}`}
+                onClick={() => setStatusFilter("Upcoming")}
+              >
+                Upcoming
+              </button>
+              <button
+                type="button"
+                className={`dfx-cal-impact-btn ${statusFilter === "Released" ? "active" : ""}`}
+                onClick={() => setStatusFilter("Released")}
+              >
+                Released
               </button>
             </div>
           </div>
@@ -839,6 +949,23 @@ export function EconomicCalendar() {
           </table>
         </div>
       </section>
+
+      {/* 5. Advanced Date Range Picker Modal */}
+      <AdvancedDatePickerModal
+        isOpen={isRangeModalOpen}
+        onClose={() => setIsRangeModalOpen(false)}
+        startDate={customRange.startDate}
+        endDate={customRange.endDate}
+        onApply={(range) => {
+          setCustomRange({ startDate: range.startDate, endDate: range.endDate });
+          if (range.label === "Today") setDateHorizon("today");
+          else if (range.label === "Yesterday") setDateHorizon("yesterday");
+          else if (range.label === "Tomorrow") setDateHorizon("tomorrow");
+          else if (range.label === "This Week") setDateHorizon("this_week");
+          else if (range.label === "Next Week") setDateHorizon("next_week");
+          else setDateHorizon("custom");
+        }}
+      />
     </div>
   );
 }
