@@ -4343,6 +4343,107 @@ html.light .add-trade-modal {
   background: #ffffff;
 }
 
+/* Edit Trade Modal (Trade Outcome & Execution Review ONLY) */
+.edit-trade-modal {
+  max-width: 560px;
+  width: 95vw;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  background: var(--card-bg, #0b0f19);
+}
+[data-theme="light"] .edit-trade-modal,
+html.light .edit-trade-modal {
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.12);
+  background: #ffffff;
+}
+
+.edit-trade-field-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+  margin-bottom: 6px;
+  display: block;
+}
+
+.outcome-btn-grid-row1 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.outcome-btn-grid-row2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+@media (max-width: 460px) {
+  .outcome-btn-grid-row1,
+  .outcome-btn-grid-row2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.outcome-select-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  user-select: none;
+}
+[data-theme="light"] .outcome-select-btn,
+html.light .outcome-select-btn {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+.outcome-select-btn:hover:not(.active) {
+  border-color: rgba(255, 61, 0, 0.4);
+  color: var(--text-1);
+}
+.outcome-select-btn.active {
+  background: linear-gradient(110deg, #FF3D00 0%, #FF006E 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 14px rgba(255, 61, 0, 0.38) !important;
+  font-weight: 700 !important;
+}
+
+.edit-trade-closing-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr;
+  gap: 10px;
+}
+@media (max-width: 520px) {
+  .edit-trade-closing-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.screenshot-url-input-wrap {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.screenshot-url-input-wrap .dfx-input {
+  border-color: rgba(255, 61, 0, 0.4);
+}
+.screenshot-url-input-wrap .dfx-input:focus {
+  border-color: #FF3D00;
+  box-shadow: 0 0 0 3px rgba(255, 61, 0, 0.18);
+}
+
 .ryzelog-stack-flow {
   display: flex;
   flex-direction: column;

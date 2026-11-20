@@ -23,10 +23,13 @@ import {
   ExternalLink,
   ChevronDown,
   RotateCcw,
+  Target,
+  HelpCircle,
 } from "lucide-react";
 import { DashShell, Modal } from "@/components/dfx/DashShell";
 import { ProGate } from "@/components/dfx/ProGate";
 import { TradeFormModal } from "@/components/dfx/TradeFormModal";
+import { EditTradeModal } from "@/components/dfx/EditTradeModal";
 import { useRemove, useRows, useScopedTrades } from "@/lib/data";
 import {
   money,
@@ -740,11 +743,17 @@ function TradesPage() {
 
       {/* ADD / EDIT TRADE MODAL */}
       {editingTrade !== undefined && (
-        <TradeFormModal
-          trade={editingTrade}
-          totalExistingTrades={trades.length}
-          onClose={() => setEditingTrade(undefined)}
-        />
+        editingTrade ? (
+          <EditTradeModal
+            trade={editingTrade}
+            onClose={() => setEditingTrade(undefined)}
+          />
+        ) : (
+          <TradeFormModal
+            totalExistingTrades={trades.length}
+            onClose={() => setEditingTrade(undefined)}
+          />
+        )
       )}
 
       {/* VIEW TRADE DETAILS MODAL */}
@@ -914,6 +923,14 @@ function TradeViewModal({
             </div>
             <div>
               <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                Entry Time
+              </div>
+              <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                {trade.entry_time || "—"}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
                 Session
               </div>
               <div style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
@@ -937,7 +954,7 @@ function TradeViewModal({
                   }`}
                   style={{ fontSize: 11 }}
                 >
-                  {outcome}
+                  {snap?.outcomeDetailed || outcome}
                 </span>
               </div>
             </div>
@@ -950,6 +967,14 @@ function TradeViewModal({
                 style={{ fontSize: 14, fontWeight: 700, marginTop: 2, color: pnlColor }}
               >
                 {pnlFormatted}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                PnL (%)
+              </div>
+              <div className="mono" style={{ fontSize: 13, marginTop: 2, fontWeight: 600 }}>
+                {trade.pnl_percentage != null ? `${trade.pnl_percentage}%` : "—"}
               </div>
             </div>
             <div>
@@ -970,13 +995,36 @@ function TradeViewModal({
             </div>
             <div>
               <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
-                Risk : Reward
+                Planned R:R
               </div>
               <div
                 className="mono"
                 style={{ fontSize: 13, marginTop: 2, color: "var(--flame-1)", fontWeight: 700 }}
               >
                 {trade.risk_reward_ratio ? `1:${Number(trade.risk_reward_ratio).toFixed(2)}` : "—"}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                Realized R:R
+              </div>
+              <div
+                className="mono"
+                style={{ fontSize: 13, marginTop: 2, color: "var(--win)", fontWeight: 700 }}
+              >
+                {snap?.actualRR != null
+                  ? `1:${Number(snap.actualRR).toFixed(2)}`
+                  : trade.risk_reward_ratio
+                    ? `1:${Number(trade.risk_reward_ratio).toFixed(2)}`
+                    : "—"}
+              </div>
+            </div>
+            <div>
+              <div className="faint" style={{ fontSize: 10.5, textTransform: "uppercase" }}>
+                Closed Date &amp; Time
+              </div>
+              <div className="mono" style={{ fontSize: 12, marginTop: 2, fontWeight: 600 }}>
+                {snap?.closedAt || trade.exit_time || "—"}
               </div>
             </div>
           </div>
@@ -1135,8 +1183,8 @@ function TradeViewModal({
             </div>
           )}
 
-          {/* SECTION 4: PSYCHOLOGY BEFORE ENTRY */}
-          {snap?.psychology && snap.psychology.length > 0 && (
+          {/* SECTION 4: PSYCHOLOGY & MENTAL CLARITY */}
+          {((snap?.psychology && snap.psychology.length > 0) || snap?.mindset) && (
             <div className="panel form-sub-card" style={{ padding: "14px 16px" }}>
               <div
                 className="faint"
@@ -1147,24 +1195,68 @@ function TradeViewModal({
                   fontWeight: 700,
                 }}
               >
-                Psychology Before Entry
+                Psychology &amp; Mental Clarity
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {snap.psychology.map((em) => (
+
+              {snap?.mindset && (
+                <div style={{ marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="faint" style={{ fontSize: 11.5 }}>
+                    Clarity State:
+                  </span>
                   <span
-                    key={em}
                     className="chip"
                     style={{
-                      background: "rgba(255, 122, 24, 0.12)",
-                      color: "var(--flame-1)",
+                      background:
+                        snap.mindset === "Focused"
+                          ? "rgba(16, 185, 129, 0.15)"
+                          : "rgba(239, 68, 68, 0.15)",
+                      color: snap.mindset === "Focused" ? "var(--win)" : "var(--loss)",
+                      border:
+                        snap.mindset === "Focused"
+                          ? "1px solid rgba(16, 185, 129, 0.3)"
+                          : "1px solid rgba(239, 68, 68, 0.3)",
                       fontSize: 12,
-                      fontWeight: 600,
+                      fontWeight: 700,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      padding: "3px 9px",
+                      borderRadius: 8,
                     }}
                   >
-                    {em}
+                    {snap.mindset === "Focused" ? (
+                      <Target size={13} />
+                    ) : (
+                      <HelpCircle size={13} />
+                    )}
+                    {snap.mindset}
                   </span>
-                ))}
-              </div>
+                </div>
+              )}
+
+              {snap?.psychology && snap.psychology.length > 0 && (
+                <div>
+                  <div className="faint" style={{ fontSize: 10.5, marginBottom: 6 }}>
+                    Pre-Trade Emotions:
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {snap.psychology.map((em) => (
+                      <span
+                        key={em}
+                        className="chip"
+                        style={{
+                          background: "rgba(255, 61, 0, 0.12)",
+                          color: "var(--flame-1)",
+                          fontSize: 12,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {em}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1348,7 +1440,25 @@ function TradeViewModal({
             <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
               Close
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={onEdit}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onEdit}
+              style={{
+                background: "linear-gradient(110deg, #FF3D00 0%, #FF006E 100%)",
+                color: "#ffffff",
+                border: "none",
+                fontWeight: 700,
+                padding: "0 18px",
+                height: 36,
+                borderRadius: 10,
+                boxShadow: "0 3px 12px rgba(255, 61, 0, 0.35)",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                cursor: "pointer",
+              }}
+            >
               <Pencil size={14} /> Edit Trade
             </button>
           </div>

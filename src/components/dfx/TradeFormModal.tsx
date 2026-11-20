@@ -47,6 +47,7 @@ import {
   type OutcomeDetail,
 } from "@/lib/trade-checklist";
 import { CustomChecklistModal } from "./CustomChecklistModal";
+import { EditTradeModal } from "./EditTradeModal";
 
 interface TradeFormModalProps {
   trade?: Trade | null;
@@ -99,7 +100,12 @@ export function TradeFormModal({
   onClose,
   totalExistingTrades = 0,
 }: TradeFormModalProps) {
-  const isEditing = Boolean(trade?.id);
+  // If trade is provided, render dedicated Edit Trade interface with ONLY Outcome & Execution Review
+  if (trade) {
+    return <EditTradeModal trade={trade} onClose={onClose} />;
+  }
+
+  const isEditing = false;
   const { data: accounts = [] } = useRows("accounts");
   const { data: allNotes = [] } = useRows("notes");
   const saveTrade = useSave("trades");
@@ -1877,3 +1883,4 @@ export function TradeFormModal({
 
 // Re-export as TradeForm for backward compatibility
 export const TradeForm = TradeFormModal;
+export { EditTradeModal } from "./EditTradeModal";
