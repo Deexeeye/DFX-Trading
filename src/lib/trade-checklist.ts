@@ -92,6 +92,7 @@ export interface TradeChecklistSnapshot {
   totalRules: number;
   missingRules: number;
   psychology: PsychologyEmotion[];
+  mindset?: "Focused" | "Uncertain" | undefined;
   riskPercent?: number | undefined;
   slPips?: number | undefined;
   tpPips?: number | undefined;

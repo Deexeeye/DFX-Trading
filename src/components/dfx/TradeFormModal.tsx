@@ -14,9 +14,9 @@ import {
   Heart,
   BarChart2,
   Award,
+  Target,
+  HelpCircle,
   Calendar,
-  Clock,
-  DollarSign,
   AlertCircle,
   ExternalLink,
 } from "lucide-react";
@@ -29,14 +29,12 @@ import {
   outcomeOf,
   money,
   getLocalDateString,
-  calcPipDistance,
   type Trade,
   type Outcome,
 } from "@/lib/trading";
 import {
   DEFAULT_CHECKLIST,
   DEFAULT_CHECKLIST_ITEMS,
-  PSYCHOLOGY_EMOTIONS,
   calcTradeGrade,
   generateTradeNo,
   parseTradeSnapshot,
@@ -74,15 +72,23 @@ const COMMON_SYMBOLS = [
 ];
 
 const SESSIONS = [
-  "Asian",
-  "London",
-  "New York",
-  "London/New York Overlap",
-  "Sydney",
-  "Custom",
+  "Asian Session",
+  "London Session",
+  "New York Session",
+  "London & New York Overlap",
 ];
 
-// Helper to get current HH:MM string in local time
+const PSYCHOLOGY_TAGS: PsychologyEmotion[] = [
+  "FOMO",
+  "Calm",
+  "Fear",
+  "Greed",
+  "Overconfident",
+  "Hesitation",
+  "Revenge",
+  "Impatient",
+];
+
 function getCurrentTimeString(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -118,17 +124,17 @@ export function TradeFormModal({
       );
   }, [allNotes]);
 
-  // Available checklists: Default Checklist + user's custom checklists
+  // Available checklists
   const availableChecklists = useMemo(() => {
     return [DEFAULT_CHECKLIST, ...customChecklists];
   }, [customChecklists]);
 
-  // Track dirty form
+  // Dirty state tracking
   const [isDirty, setIsDirty] = useState(false);
   const markDirty = () => setIsDirty(true);
 
   // --------------------------------------------------------------------------
-  // SECTION A: TRADE DETAILS STATE
+  // 1. TRADE DETAILS STATE (Row 1 & Row 2)
   // --------------------------------------------------------------------------
   const [tradeNo] = useState<string>(() => {
     return (
@@ -147,15 +153,40 @@ export function TradeFormModal({
     () => trade?.entry_time ?? getCurrentTimeString(),
   );
 
-  const [session, setSession] = useState<string>(
-    () => trade?.session ?? existingSnapshot?.session ?? "London",
-  );
+  const [session, setSession] = useState<string>(() => {
+    if (trade?.session) {
+      if (trade.session.includes("Asian")) return "Asian Session";
+      if (trade.session.includes("Overlap")) return "London & New York Overlap";
+      if (trade.session.includes("London")) return "London Session";
+      if (trade.session.includes("New York")) return "New York Session";
+      return trade.session;
+    }
+    return "London Session";
+  });
+
+  const [symbolList, setSymbolList] = useState<string[]>(() => {
+    if (trade?.symbol && !COMMON_SYMBOLS.includes(trade.symbol)) {
+      return [trade.symbol, ...COMMON_SYMBOLS];
+    }
+    return [...COMMON_SYMBOLS];
+  });
 
   const [symbol, setSymbol] = useState<string>(() => trade?.symbol ?? "EURUSD");
-  const [customSymbolInput, setCustomSymbolInput] = useState<string>("");
-  const [showCustomSymbolInput, setShowCustomSymbolInput] = useState<boolean>(() => {
-    return trade?.symbol ? !COMMON_SYMBOLS.includes(trade.symbol) : false;
-  });
+  const [showAddSymbolInput, setShowAddSymbolInput] = useState(false);
+  const [newSymbolInput, setNewSymbolInput] = useState("");
+
+  const handleAddNewSymbol = () => {
+    const clean = newSymbolInput.trim().toUpperCase();
+    if (!clean) return;
+    if (!symbolList.includes(clean)) {
+      setSymbolList((prev) => [clean, ...prev]);
+    }
+    setSymbol(clean);
+    setNewSymbolInput("");
+    setShowAddSymbolInput(false);
+    markDirty();
+    toast.success(`Added pair ${clean}`);
+  };
 
   const [direction, setDirection] = useState<"Buy" | "Sell">(() => {
     if (trade?.direction === "Short" || trade?.direction === "Sell") return "Sell";
@@ -164,7 +195,6 @@ export function TradeFormModal({
 
   const [riskPercent, setRiskPercent] = useState<string>(() => {
     if (existingSnapshot?.riskPercent != null) return String(existingSnapshot.riskPercent);
-    if (trade?.risk_amount) return "1.0";
     return "1.0";
   });
 
@@ -178,44 +208,32 @@ export function TradeFormModal({
     return "45";
   });
 
-  const [quantity, setQuantity] = useState<string>(() =>
-    trade?.quantity != null ? String(trade.quantity) : "1.0",
-  );
-
+  // Additional price levels
   const [entryPrice, setEntryPrice] = useState<string>(() =>
     trade?.entry_price != null ? String(trade.entry_price) : "",
   );
-
   const [stopLossPrice, setStopLossPrice] = useState<string>(() =>
     trade?.stop_loss != null ? String(trade.stop_loss) : "",
   );
-
   const [takeProfitPrice, setTakeProfitPrice] = useState<string>(() =>
     trade?.take_profit != null ? String(trade.take_profit) : "",
   );
+  const [quantity, setQuantity] = useState<string>(() =>
+    trade?.quantity != null ? String(trade.quantity) : "1.0",
+  );
+  const [showAdvancedPrices, setShowAdvancedPrices] = useState(false);
 
-  // Auto-calculate suggested SL & TP prices when Entry Price or Pips change
-  const calcPriceFromPips = (
-    entry: number,
-    pips: number,
-    dir: "Buy" | "Sell",
-    isTp: boolean,
-  ): number => {
-    const sym = (customSymbolInput.trim() || symbol).toUpperCase();
+  // Auto-calculation of SL/TP price levels
+  const calcPriceFromPips = (entry: number, pips: number, dir: "Buy" | "Sell", isTp: boolean) => {
     let mult = 0.0001;
-    if (sym.includes("JPY")) mult = 0.01;
-    else if (sym.includes("XAU") || sym.includes("GOLD")) mult = 0.1;
-    else if (sym.includes("BTC") || sym.includes("US30") || sym.includes("NAS100")) mult = 1.0;
-
+    if (symbol.includes("JPY")) mult = 0.01;
+    else if (symbol.includes("XAU") || symbol.includes("GOLD")) mult = 0.1;
+    else if (symbol.includes("BTC") || symbol.includes("US30") || symbol.includes("NAS100")) mult = 1.0;
     const diff = pips * mult;
-    if (isTp) {
-      return dir === "Buy" ? entry + diff : entry - diff;
-    } else {
-      return dir === "Buy" ? entry - diff : entry + diff;
-    }
+    return isTp ? (dir === "Buy" ? entry + diff : entry - diff) : (dir === "Buy" ? entry - diff : entry + diff);
   };
 
-  const handleApplyCalculatedPrices = () => {
+  const handleAutoCalcPrices = () => {
     const e = parseFloat(entryPrice);
     if (isNaN(e) || e <= 0) {
       toast.error("Please enter a valid Entry Price first.");
@@ -223,16 +241,10 @@ export function TradeFormModal({
     }
     const sl = parseFloat(slPips) || 0;
     const tp = parseFloat(tpPips) || 0;
-    if (sl > 0) {
-      const calcSl = calcPriceFromPips(e, sl, direction, false);
-      setStopLossPrice(String(Number(calcSl.toFixed(5))));
-    }
-    if (tp > 0) {
-      const calcTp = calcPriceFromPips(e, tp, direction, true);
-      setTakeProfitPrice(String(Number(calcTp.toFixed(5))));
-    }
+    if (sl > 0) setStopLossPrice(String(Number(calcPriceFromPips(e, sl, direction, false).toFixed(5))));
+    if (tp > 0) setTakeProfitPrice(String(Number(calcPriceFromPips(e, tp, direction, true).toFixed(5))));
     markDirty();
-    toast.success("Calculated SL and TP prices from pips.");
+    toast.success("Calculated Stop Loss & Take Profit prices.");
   };
 
   // Planned Risk : Reward
@@ -246,7 +258,7 @@ export function TradeFormModal({
   }, [slPips, tpPips]);
 
   // --------------------------------------------------------------------------
-  // SECTION B: CONFIRMATION CHECKLIST STATE
+  // 2. CONFIRMATION CHECKLIST STATE
   // --------------------------------------------------------------------------
   const [selectedChecklistId, setSelectedChecklistId] = useState<string>(() => {
     return existingSnapshot?.checklistId ?? DEFAULT_CHECKLIST.id;
@@ -290,17 +302,17 @@ export function TradeFormModal({
   const [showChecklistModal, setShowChecklistModal] = useState(false);
 
   // --------------------------------------------------------------------------
-  // SECTION C: PSYCHOLOGY (BEFORE ENTRY) STATE
+  // 3. PSYCHOLOGY (BEFORE ENTRY) STATE
   // --------------------------------------------------------------------------
   const [selectedEmotions, setSelectedEmotions] = useState<PsychologyEmotion[]>(() => {
     if (existingSnapshot?.psychology) return existingSnapshot.psychology;
     if (trade?.emotions) {
       const split = trade.emotions.split(",").map((s) => s.trim());
       return split.filter((s): s is PsychologyEmotion =>
-        PSYCHOLOGY_EMOTIONS.includes(s as PsychologyEmotion),
+        PSYCHOLOGY_TAGS.includes(s as PsychologyEmotion),
       );
     }
-    return ["Focused", "Calm"];
+    return ["Calm"];
   });
 
   const toggleEmotion = (emotion: PsychologyEmotion) => {
@@ -311,7 +323,22 @@ export function TradeFormModal({
   };
 
   // --------------------------------------------------------------------------
-  // SECTION D: PRE-ENTRY PROOF / CHART SNAPSHOTS STATE
+  // 4. FOCUSED AND UNCERTAIN (MENTAL CLARITY STATE)
+  // --------------------------------------------------------------------------
+  const [mindsetState, setMindsetState] = useState<"Focused" | "Uncertain" | null>(() => {
+    if (existingSnapshot?.mindset) return existingSnapshot.mindset;
+    if (trade?.emotions?.includes("Focused")) return "Focused";
+    if (trade?.emotions?.includes("Uncertain")) return "Uncertain";
+    return "Focused";
+  });
+
+  const handleSelectMindset = (val: "Focused" | "Uncertain") => {
+    markDirty();
+    setMindsetState((prev) => (prev === val ? null : val));
+  };
+
+  // --------------------------------------------------------------------------
+  // 5. PROOF / CHART SNAPSHOTS STATE
   // --------------------------------------------------------------------------
   const [beforeScreenshots, setBeforeScreenshots] = useState<string[]>(() => {
     if (existingSnapshot?.screenshotsBefore && existingSnapshot.screenshotsBefore.length > 0) {
@@ -320,30 +347,59 @@ export function TradeFormModal({
     const single = existingSnapshot?.screenshotBefore ?? trade?.screenshot_url;
     return single ? [single] : [];
   });
-  const [beforeUrlInput, setBeforeUrlInput] = useState<string>("");
 
-  const handleAddBeforeUrl = () => {
-    const trimmed = beforeUrlInput.trim();
-    if (!trimmed) {
-      toast.error("Please enter a valid chart image URL.");
-      return;
+  const [imageUrlInput, setImageUrlInput] = useState<string>("");
+  const [urlError, setUrlError] = useState<string | null>(null);
+
+  const validateImageUrl = (url: string): boolean => {
+    if (!url) return false;
+    try {
+      const parsed = new URL(url);
+      if (!["http:", "https:"].includes(parsed.protocol)) return false;
+      const lower = url.toLowerCase();
+      const hasImageExt = /\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(lower);
+      const isKnownChartHost =
+        lower.includes("tradingview.com") ||
+        lower.includes("imgur.com") ||
+        lower.includes("postimg.cc") ||
+        lower.includes("supabase.co");
+      return hasImageExt || isKnownChartHost;
+    } catch {
+      return false;
     }
-    setBeforeScreenshots((prev) => [...prev, trimmed]);
-    setBeforeUrlInput("");
-    markDirty();
-    toast.success("Pre-trade chart screenshot added!");
   };
 
-  const handleRemoveBeforeScreenshot = (idx: number) => {
+  const handleApplyImageUrl = () => {
+    const trimmed = imageUrlInput.trim();
+    setUrlError(null);
+    if (!trimmed) {
+      setUrlError("Please enter an image link URL.");
+      toast.error("Please enter an image link URL.");
+      return;
+    }
+
+    if (!validateImageUrl(trimmed)) {
+      setUrlError("Invalid image link. Please provide a valid PNG, JPG, JPEG, GIF, or WEBP URL.");
+      toast.error("Please enter a valid chart image link (.png, .jpg, .jpeg, .gif, .webp or TradingView link).");
+      return;
+    }
+
+    setBeforeScreenshots((prev) => [...prev, trimmed]);
+    setImageUrlInput("");
+    markDirty();
+    toast.success("Chart snapshot applied successfully!");
+  };
+
+  const handleRemoveScreenshot = (idx: number) => {
     markDirty();
     setBeforeScreenshots((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleUploadBeforeFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadDeviceFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image file (PNG, JPG, WebP).");
+      toast.error("Please select a valid image file (PNG, JPG, WEBP).");
       return;
     }
     markDirty();
@@ -352,7 +408,7 @@ export function TradeFormModal({
       const data = ev.target?.result as string;
       if (data) {
         setBeforeScreenshots((prev) => [...prev, data]);
-        toast.success("Screenshot preview loaded.");
+        toast.success("Screenshot loaded from device.");
       }
     };
     reader.readAsDataURL(file);
@@ -360,7 +416,7 @@ export function TradeFormModal({
   };
 
   // --------------------------------------------------------------------------
-  // SECTION E: LINKED ACCOUNTS STATE
+  // 6. LINKED ACCOUNTS STATE
   // --------------------------------------------------------------------------
   const [accountId, setAccountId] = useState<string>(() => trade?.account_id ?? "");
 
@@ -379,9 +435,8 @@ export function TradeFormModal({
   }, [selectedAccount, riskPercent]);
 
   // --------------------------------------------------------------------------
-  // SECTION G: TRADE OUTCOME & POST-TRADE UPDATE STATE (CRITICAL)
+  // 7. TRADE OUTCOME & EXECUTION REVIEW (when editing or closing trade)
   // --------------------------------------------------------------------------
-  // Toggle to show post-trade fields when logging a new trade that's already closed
   const [showOutcomeSection, setShowOutcomeSection] = useState<boolean>(() => {
     return isEditing || (trade?.outcome && trade.outcome !== "Open") || false;
   });
@@ -398,32 +453,27 @@ export function TradeFormModal({
   const [exitPrice, setExitPrice] = useState<string>(() =>
     trade?.exit_price != null ? String(trade.exit_price) : "",
   );
-
   const [exitDate, setExitDate] = useState<string>(
     () => trade?.trade_date ?? getLocalDateString(),
   );
-
   const [exitTime, setExitTime] = useState<string>(
     () => trade?.exit_time ?? getCurrentTimeString(),
   );
-
   const [pnlInput, setPnlInput] = useState<string>(() =>
     trade?.pnl != null ? String(trade.pnl) : "",
   );
-
   const [actualRRInput, setActualRRInput] = useState<string>(() => {
     if (existingSnapshot?.actualRR != null) return String(existingSnapshot.actualRR);
     if (trade?.risk_reward_ratio != null) return String(trade.risk_reward_ratio);
     return "";
   });
-
   const [reviewNotes, setReviewNotes] = useState<string>(() => {
     if (existingSnapshot?.reviewNotes) return existingSnapshot.reviewNotes;
     if (trade?.lessons) return trade.lessons;
     return "";
   });
 
-  // Post-trade screenshots (After)
+  // Post-trade screenshots
   const [afterScreenshots, setAfterScreenshots] = useState<string[]>(() => {
     if (existingSnapshot?.screenshotsAfter && existingSnapshot.screenshotsAfter.length > 0) {
       return existingSnapshot.screenshotsAfter;
@@ -436,13 +486,13 @@ export function TradeFormModal({
   const handleAddAfterUrl = () => {
     const trimmed = afterUrlInput.trim();
     if (!trimmed) {
-      toast.error("Please enter a valid chart image URL.");
+      toast.error("Please enter a valid chart URL.");
       return;
     }
     setAfterScreenshots((prev) => [...prev, trimmed]);
     setAfterUrlInput("");
     markDirty();
-    toast.success("Post-trade chart screenshot added!");
+    toast.success("After screenshot attached!");
   };
 
   const handleRemoveAfterScreenshot = (idx: number) => {
@@ -450,39 +500,18 @@ export function TradeFormModal({
     setAfterScreenshots((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleUploadAfterFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image file (PNG, JPG, WebP).");
-      return;
-    }
-    markDirty();
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const data = ev.target?.result as string;
-      if (data) {
-        setAfterScreenshots((prev) => [...prev, data]);
-        toast.success("After screenshot preview loaded.");
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  };
-
-  // Pre-Trade Notes
+  // Pre-trade rationale
   const [userNotes, setUserNotes] = useState<string>(() => {
     if (existingSnapshot?.notes) return existingSnapshot.notes;
     if (trade?.notes && !trade.notes.trim().startsWith("{")) return trade.notes;
     return "";
   });
 
-  // Calculate auto-pnl if exit price and entry price are given
   const numEntry = entryPrice ? parseFloat(entryPrice) : null;
   const numExit = exitPrice ? parseFloat(exitPrice) : null;
   const numQty = quantity ? parseFloat(quantity) : null;
 
-  const autoCalculatedPnl = useMemo(() => {
+  const autoPnl = useMemo(() => {
     return calcPnl({
       direction: direction === "Sell" ? "Short" : "Long",
       entry_price: numEntry,
@@ -491,47 +520,27 @@ export function TradeFormModal({
     });
   }, [direction, numEntry, numExit, numQty]);
 
-  // Realized RR calculation
-  const autoCalculatedActualRR = useMemo(() => {
-    if (numEntry && numExit && stopLossPrice) {
-      const numSl = parseFloat(stopLossPrice);
-      const riskDist = Math.abs(numEntry - numSl);
-      const gainDist = direction === "Buy" ? numExit - numEntry : numEntry - numExit;
-      if (riskDist > 0) {
-        return Number((gainDist / riskDist).toFixed(2));
-      }
-    }
-    return null;
-  }, [numEntry, numExit, stopLossPrice, direction]);
+  const effectivePnl = useMemo(() => {
+    if (pnlInput !== "") return parseFloat(pnlInput) || 0;
+    if (autoPnl != null) return autoPnl;
+    return 0;
+  }, [pnlInput, autoPnl]);
 
-  // Handle outcome preset clicks
   const selectOutcomePreset = (preset: OutcomeDetail) => {
     markDirty();
     setOutcomeStatus(preset);
-
     if (preset === "TP Hit") {
-      if (takeProfitPrice && !exitPrice) {
-        setExitPrice(takeProfitPrice);
-      }
+      if (takeProfitPrice && !exitPrice) setExitPrice(takeProfitPrice);
       if (plannedRR && riskDollarAmount) {
-        const estWin = (parseFloat(riskDollarAmount) * plannedRR).toFixed(2);
-        setPnlInput(estWin);
-        setActualRRInput(String(plannedRR));
-      } else if (plannedRR) {
-        setActualRRInput(String(plannedRR));
+        setPnlInput((parseFloat(riskDollarAmount) * plannedRR).toFixed(2));
       }
+      if (plannedRR) setActualRRInput(String(plannedRR));
     } else if (preset === "SL Hit") {
-      if (stopLossPrice && !exitPrice) {
-        setExitPrice(stopLossPrice);
-      }
-      if (riskDollarAmount) {
-        setPnlInput(`-${riskDollarAmount}`);
-      }
+      if (stopLossPrice && !exitPrice) setExitPrice(stopLossPrice);
+      if (riskDollarAmount) setPnlInput(`-${riskDollarAmount}`);
       setActualRRInput("-1.00");
     } else if (preset === "Break Even") {
-      if (entryPrice && !exitPrice) {
-        setExitPrice(entryPrice);
-      }
+      if (entryPrice && !exitPrice) setExitPrice(entryPrice);
       setPnlInput("0");
       setActualRRInput("0.00");
     } else if (preset === "Cancelled") {
@@ -540,43 +549,24 @@ export function TradeFormModal({
     }
   };
 
-  // Effective PnL and Outcome
-  const effectivePnl = useMemo(() => {
-    if (pnlInput !== "") return parseFloat(pnlInput) || 0;
-    if (autoCalculatedPnl != null) return autoCalculatedPnl;
-    return 0;
-  }, [pnlInput, autoCalculatedPnl]);
-
-  const pnlColor = useMemo(() => {
-    if (outcomeStatus === "TP Hit" || effectivePnl > 0) return "var(--win, #10B981)";
-    if (outcomeStatus === "SL Hit" || effectivePnl < 0) return "var(--loss, #EF4444)";
-    return "var(--text-1)";
-  }, [outcomeStatus, effectivePnl]);
-
   // --------------------------------------------------------------------------
-  // SUBMISSION & SAVING
+  // SUBMIT & CANCEL ACTIONS
   // --------------------------------------------------------------------------
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleClose = () => {
+  const handleCancelTrade = () => {
     if (isDirty) {
-      const confirmDiscard = window.confirm(
-        "You have unsaved changes. Discard and close?",
-      );
+      const confirmDiscard = window.confirm("You have unsaved changes. Cancel and close?");
       if (!confirmDiscard) return;
     }
     onClose();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleTakeTrade = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const finalSymbol = (
-      showCustomSymbolInput ? customSymbolInput.trim() : symbol
-    ).toUpperCase();
-
-    if (!finalSymbol) {
-      toast.error("Please specify a valid Symbol / Pair.");
+    if (!symbol) {
+      toast.error("Please select a Symbol / Pair.");
       return;
     }
 
@@ -588,17 +578,13 @@ export function TradeFormModal({
     setIsSubmitting(true);
 
     try {
-      // Helper to upload images if base64/file
-      const uploadImages = async (
-        images: string[],
-        label: string,
-      ): Promise<string[]> => {
+      // Helper to upload images if base64
+      const uploadImages = async (images: string[], label: string): Promise<string[]> => {
         const results: string[] = [];
         for (let i = 0; i < images.length; i++) {
           const item = images[i];
           if (item.startsWith("data:image/")) {
             try {
-              // Convert base64 data to blob for upload
               const res = await fetch(item);
               const blob = await res.blob();
               const { data: u } = await supabase.auth.getUser();
@@ -612,7 +598,7 @@ export function TradeFormModal({
                 continue;
               }
             } catch {
-              // Fallback to storing as data URL
+              // fallback
             }
           }
           results.push(item);
@@ -623,30 +609,31 @@ export function TradeFormModal({
       const finalBeforeImages = await uploadImages(beforeScreenshots, "before");
       const finalAfterImages = await uploadImages(afterScreenshots, "after");
 
-      // Build checklist snapshot items
-      const checklistItemsSnapshot = activeChecklist.items.map(
-        (text: string, idx: number) => ({
-          text,
-          checked: Boolean(checkedRules[idx]),
-        }),
-      );
+      // Snapshot items
+      const checklistItemsSnapshot = activeChecklist.items.map((text: string, idx: number) => ({
+        text,
+        checked: Boolean(checkedRules[idx]),
+      }));
 
-      // Map outcomeStatus to database outcome
-      let dbOutcome: string = "Open";
+      let dbOutcome = "Open";
       if (outcomeStatus === "TP Hit") dbOutcome = "Win";
       else if (outcomeStatus === "SL Hit") dbOutcome = "Loss";
       else if (outcomeStatus === "Break Even") dbOutcome = "Breakeven";
       else if (outcomeStatus === "Closed Manually") {
         dbOutcome = effectivePnl > 0 ? "Win" : effectivePnl < 0 ? "Loss" : "Breakeven";
       } else if (outcomeStatus === "Cancelled") dbOutcome = "Cancelled";
-      else if (outcomeStatus === "Open") dbOutcome = "Open";
 
       const finalRR =
         actualRRInput !== ""
           ? parseFloat(actualRRInput)
-          : autoCalculatedActualRR ?? plannedRR;
+          : plannedRR;
 
-      // Construct rich snapshot JSON
+      // Combined emotions array with mindset
+      const combinedEmotions = [...selectedEmotions];
+      if (mindsetState && !combinedEmotions.includes(mindsetState as PsychologyEmotion)) {
+        combinedEmotions.push(mindsetState as PsychologyEmotion);
+      }
+
       const snapshot: TradeChecklistSnapshot = {
         v: 2,
         tradeNo,
@@ -658,6 +645,7 @@ export function TradeFormModal({
         totalRules,
         missingRules,
         psychology: selectedEmotions,
+        mindset: mindsetState ?? undefined,
         riskPercent: riskPercent ? parseFloat(riskPercent) : undefined,
         slPips: slPips ? parseFloat(slPips) : undefined,
         tpPips: tpPips ? parseFloat(tpPips) : undefined,
@@ -675,17 +663,15 @@ export function TradeFormModal({
 
       const serializedSnapshot = serializeTradeSnapshot(snapshot);
 
-      // Account percentage calculation
       const startingBal = selectedAccount
         ? Number(selectedAccount.starting_balance || selectedAccount.current_balance || 0)
         : 0;
       const pnlPct = startingBal > 0 ? (effectivePnl / startingBal) * 100 : null;
 
-      // Construct Supabase trades table payload
       const tradePayload = {
         ...(trade?.id ? { id: trade.id } : {}),
         account_id: accountId || null,
-        symbol: finalSymbol,
+        symbol: symbol.toUpperCase(),
         market: "Forex",
         direction: direction === "Sell" ? "Short" : "Long",
         entry_price: numEntry,
@@ -706,8 +692,8 @@ export function TradeFormModal({
         trade_date: tradeDate,
         screenshot_url: finalBeforeImages[0] || null,
         notes: serializedSnapshot,
-        emotions: selectedEmotions.join(", "),
-        tags: [tradeGrade, session, direction, outcomeStatus].filter(Boolean),
+        emotions: combinedEmotions.join(", "),
+        tags: [tradeGrade, session, direction, mindsetState, outcomeStatus].filter(Boolean) as string[],
       };
 
       await saveTrade.mutateAsync(tradePayload);
@@ -725,14 +711,14 @@ export function TradeFormModal({
     <>
       <div
         className="modal-back add-trade-modal-backdrop"
-        onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
+        onMouseDown={(e) => e.target === e.currentTarget && handleCancelTrade()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-trade-title"
         style={{ zIndex: 110 }}
       >
         <div className="modal add-trade-modal">
-          {/* HEADER */}
+          {/* MODAL HEADER */}
           <div
             className="modal-head"
             style={{
@@ -741,110 +727,89 @@ export function TradeFormModal({
               marginBottom: 16,
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div
                 style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 12,
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
                   background: "var(--grad-flame)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                   color: "#fff",
-                  boxShadow: "0 4px 14px rgba(255, 61, 0, 0.4)",
-                  flexShrink: 0,
+                  boxShadow: "0 3px 12px rgba(255, 61, 0, 0.35)",
                 }}
               >
-                <Sparkles size={22} />
+                <Sparkles size={18} />
               </div>
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <h3
-                    id="add-trade-title"
-                    style={{
-                      fontSize: 20,
-                      fontWeight: 800,
-                      letterSpacing: "-0.02em",
-                    }}
-                  >
+                  <h3 id="add-trade-title" style={{ fontSize: 18, fontWeight: 800 }}>
                     {isEditing ? "Edit Trade" : "Add Trade"}
                   </h3>
                   <span
                     className="chip"
                     style={{
-                      fontSize: 11.5,
+                      fontSize: 11,
                       fontWeight: 700,
                       background: "rgba(255, 61, 0, 0.12)",
                       color: "var(--flame-1)",
                       border: "1px solid rgba(255, 61, 0, 0.3)",
-                      padding: "2px 8px",
+                      padding: "2px 7px",
                       borderRadius: 6,
                     }}
                   >
                     {tradeNo}
                   </span>
                 </div>
-                <p className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>
-                  Institutional trade entry, confluence checklist, psychology, and execution review.
-                </p>
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={handleClose}
-                aria-label="Close dialog"
-                style={{ borderRadius: "50%", width: 34, height: 34 }}
-              >
-                <X size={18} />
-              </button>
-            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={handleCancelTrade}
+              aria-label="Close dialog"
+              style={{ width: 32, height: 32, borderRadius: "50%" }}
+            >
+              <X size={17} />
+            </button>
           </div>
 
-          {/* SCROLLABLE FORM BODY */}
+          {/* SCROLLABLE FORM BODY (Stacked Vertical Flow as in Screenshots) */}
           <form
-            onSubmit={handleSubmit}
+            onSubmit={handleTakeTrade}
             style={{
-              maxHeight: "75vh",
+              maxHeight: "78vh",
               overflowY: "auto",
               paddingRight: 6,
-              display: "flex",
-              flexDirection: "column",
-              gap: 18,
             }}
           >
-            {/* TWO-COLUMN GRID */}
-            <div className="trade-form-cols">
-              {/* LEFT COLUMN: Trade Details, Confirmation Checklist, Psychology */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-                {/* -------------------------------------------------------- */}
-                {/* SECTION A: TRADE DETAILS */}
-                {/* -------------------------------------------------------- */}
-                <div className="trade-form-card">
-                  <div className="trade-card-header">
-                    <div className="trade-card-title">
-                      <BarChart2 size={16} className="flame-icon" />
-                      <span>Trade Details</span>
-                    </div>
-                    <span className="faint" style={{ fontSize: 11.5 }}>
-                      Required setup parameters
-                    </span>
+            <div className="ryzelog-stack-flow">
+              {/* ---------------------------------------------------------- */}
+              {/* SECTION 1: TRADE DETAILS */}
+              {/* ---------------------------------------------------------- */}
+              <div className="ryzelog-card">
+                <div className="ryzelog-card-header">
+                  <div className="ryzelog-card-title">
+                    <BarChart2 size={16} className="flame-icon" />
+                    <span>Trade Details</span>
                   </div>
+                </div>
 
-                  <div className="form-grid" style={{ gap: 12 }}>
-                    {/* Row 1: Trade No & Date */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  {/* First Row: Trade No., Date, Session, Symbol/Pair (+) */}
+                  <div className="ryzelog-grid-4">
                     <div className="field">
-                      <label>Trade Number</label>
+                      <label>Trade No.</label>
                       <input
                         type="text"
                         className="dfx-input mono"
                         value={tradeNo}
                         readOnly
                         style={{
-                          opacity: 0.9,
+                          opacity: 0.85,
                           cursor: "not-allowed",
                           background: "rgba(255, 255, 255, 0.04)",
                         }}
@@ -852,33 +817,19 @@ export function TradeFormModal({
                     </div>
 
                     <div className="field">
-                      <label>Date &amp; Entry Time</label>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <input
-                          type="date"
-                          className="dfx-input"
-                          value={tradeDate}
-                          onChange={(e) => {
-                            setTradeDate(e.target.value);
-                            markDirty();
-                          }}
-                          required
-                          style={{ flex: 1.4 }}
-                        />
-                        <input
-                          type="time"
-                          className="dfx-input"
-                          value={entryTime}
-                          onChange={(e) => {
-                            setEntryTime(e.target.value);
-                            markDirty();
-                          }}
-                          style={{ flex: 1 }}
-                        />
-                      </div>
+                      <label>Date</label>
+                      <input
+                        type="date"
+                        className="dfx-input"
+                        value={tradeDate}
+                        onChange={(e) => {
+                          setTradeDate(e.target.value);
+                          markDirty();
+                        }}
+                        required
+                      />
                     </div>
 
-                    {/* Row 2: Session & Symbol */}
                     <div className="field">
                       <label>Session</label>
                       <select
@@ -898,53 +849,8 @@ export function TradeFormModal({
                     </div>
 
                     <div className="field">
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          marginBottom: 4,
-                        }}
-                      >
-                        <label style={{ margin: 0 }}>Symbol / Pair</label>
-                        <button
-                          type="button"
-                          className="btn-ghost"
-                          onClick={() => {
-                            setShowCustomSymbolInput(!showCustomSymbolInput);
-                            markDirty();
-                          }}
-                          style={{
-                            padding: "1px 6px",
-                            fontSize: 11,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 3,
-                            color: "var(--flame-1)",
-                            background: "transparent",
-                            border: "none",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <Plus size={12} />
-                          {showCustomSymbolInput ? "Choose List" : "Add Custom"}
-                        </button>
-                      </div>
-
-                      {showCustomSymbolInput ? (
-                        <input
-                          type="text"
-                          className="dfx-input mono"
-                          placeholder="e.g. SOLUSD, NVDA, US100"
-                          value={customSymbolInput}
-                          onChange={(e) => {
-                            setCustomSymbolInput(e.target.value);
-                            markDirty();
-                          }}
-                          autoFocus
-                          required
-                        />
-                      ) : (
+                      <label>Symbol / Pair</label>
+                      <div style={{ display: "flex", gap: 6 }}>
                         <select
                           className="dfx-input mono"
                           value={symbol}
@@ -952,89 +858,104 @@ export function TradeFormModal({
                             setSymbol(e.target.value);
                             markDirty();
                           }}
+                          style={{ flex: 1 }}
                         >
-                          {COMMON_SYMBOLS.map((sym) => (
+                          {symbolList.map((sym) => (
                             <option key={sym} value={sym}>
                               {sym}
                             </option>
                           ))}
                         </select>
-                      )}
-                    </div>
-
-                    {/* Row 3: Direction (Buy / Sell) - Prominent Dual Toggle */}
-                    <div className="field span-all">
-                      <label>Direction</label>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                         <button
                           type="button"
-                          className="btn"
+                          className="btn btn-ghost"
+                          onClick={() => setShowAddSymbolInput(!showAddSymbolInput)}
+                          title="Add new pair"
+                          style={{
+                            width: 38,
+                            padding: 0,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            borderRadius: 8,
+                            border: "1px solid var(--border)",
+                            color: "var(--flame-1)",
+                          }}
+                        >
+                          <Plus size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Inline Add New Pair Field */}
+                  {showAddSymbolInput && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        padding: "10px 14px",
+                        borderRadius: 10,
+                        background: "rgba(255, 61, 0, 0.06)",
+                        border: "1px dashed rgba(255, 61, 0, 0.35)",
+                      }}
+                    >
+                      <input
+                        type="text"
+                        className="dfx-input mono"
+                        placeholder="Enter pair (e.g. SOLUSD, NVDA, US100)"
+                        value={newSymbolInput}
+                        onChange={(e) => setNewSymbolInput(e.target.value)}
+                        style={{ flex: 1 }}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleAddNewSymbol}
+                        style={{ background: "var(--grad-flame)", color: "#fff", border: "none" }}
+                      >
+                        Add Pair
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setShowAddSymbolInput(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Second Row: Direction, Risk %, SL Pips, TP Pips */}
+                  <div className="ryzelog-grid-4">
+                    <div className="field">
+                      <label>Direction</label>
+                      <div className="ryzelog-direction-group">
+                        <button
+                          type="button"
+                          className={`ryzelog-dir-btn ${direction === "Buy" ? "active-buy" : ""}`}
                           onClick={() => {
                             setDirection("Buy");
                             markDirty();
                           }}
-                          style={{
-                            justifyContent: "center",
-                            padding: "11px 16px",
-                            fontWeight: 700,
-                            fontSize: 13.5,
-                            borderRadius: 10,
-                            background:
-                              direction === "Buy"
-                                ? "linear-gradient(135deg, #10B981 0%, #059669 100%)"
-                                : "rgba(255, 255, 255, 0.03)",
-                            color: direction === "Buy" ? "#ffffff" : "var(--text-2)",
-                            border:
-                              direction === "Buy"
-                                ? "1px solid #10B981"
-                                : "1px solid var(--border)",
-                            boxShadow:
-                              direction === "Buy"
-                                ? "0 4px 16px rgba(16, 185, 129, 0.35)"
-                                : "none",
-                            cursor: "pointer",
-                            transition: "all 0.18s ease",
-                          }}
                         >
-                          <TrendingUp size={16} /> BUY (Long)
+                          <TrendingUp size={14} /> Buy
                         </button>
-
                         <button
                           type="button"
-                          className="btn"
+                          className={`ryzelog-dir-btn ${direction === "Sell" ? "active-sell" : ""}`}
                           onClick={() => {
                             setDirection("Sell");
                             markDirty();
                           }}
-                          style={{
-                            justifyContent: "center",
-                            padding: "11px 16px",
-                            fontWeight: 700,
-                            fontSize: 13.5,
-                            borderRadius: 10,
-                            background:
-                              direction === "Sell"
-                                ? "linear-gradient(135deg, #EF4444 0%, #DC2626 100%)"
-                                : "rgba(255, 255, 255, 0.03)",
-                            color: direction === "Sell" ? "#ffffff" : "var(--text-2)",
-                            border:
-                              direction === "Sell"
-                                ? "1px solid #EF4444"
-                                : "1px solid var(--border)",
-                            boxShadow:
-                              direction === "Sell"
-                                ? "0 4px 16px rgba(239, 68, 68, 0.35)"
-                                : "none",
-                            cursor: "pointer",
-                            transition: "all 0.18s ease",
-                          }}
                         >
-                          <TrendingDown size={16} /> SELL (Short)
+                          <TrendingDown size={14} /> Sell
                         </button>
                       </div>
                     </div>
 
-                    {/* Row 4: Risk %, SL Pips, TP Pips, Position Size */}
                     <div className="field">
                       <label>Risk %</label>
                       <div className="trade-addon-input-wrap">
@@ -1056,7 +977,7 @@ export function TradeFormModal({
                     </div>
 
                     <div className="field">
-                      <label>SL Pips</label>
+                      <label>SL PIPS</label>
                       <div className="trade-addon-input-wrap">
                         <input
                           type="number"
@@ -1075,7 +996,7 @@ export function TradeFormModal({
                     </div>
 
                     <div className="field">
-                      <label>TP Pips</label>
+                      <label>TP PIPS</label>
                       <div className="trade-addon-input-wrap">
                         <input
                           type="number"
@@ -1092,74 +1013,40 @@ export function TradeFormModal({
                         <span className="trade-addon-badge">pips</span>
                       </div>
                     </div>
+                  </div>
 
-                    <div className="field">
-                      <label>Position Size (Lots)</label>
-                      <div className="trade-addon-input-wrap">
-                        <input
-                          type="number"
-                          step="any"
-                          className="dfx-input mono"
-                          placeholder="1.0"
-                          value={quantity}
-                          onChange={(e) => {
-                            setQuantity(e.target.value);
-                            markDirty();
-                          }}
-                        />
-                        <span className="trade-addon-badge">Lots</span>
-                      </div>
-                    </div>
+                  {/* Optional Toggle for Price Levels (Entry, SL, TP price levels) */}
+                  <div style={{ marginTop: 2 }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvancedPrices(!showAdvancedPrices)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "var(--text-3)",
+                        fontSize: 11.5,
+                        cursor: "pointer",
+                        textDecoration: "underline",
+                        padding: 0,
+                      }}
+                    >
+                      {showAdvancedPrices ? "▲ Hide Price Levels" : "▼ Specify Entry / Stop Loss / Take Profit Price Levels"}
+                    </button>
 
-                    {/* Row 5: Price Execution Levels */}
-                    <div className="field span-all" style={{ marginTop: 2 }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          marginBottom: 6,
-                        }}
-                      >
-                        <span
-                          className="faint"
-                          style={{
-                            fontSize: 11,
-                            textTransform: "uppercase",
-                            letterSpacing: 0.5,
-                            fontWeight: 600,
-                          }}
-                        >
-                          Price Levels (Entry, Stop Loss &amp; Take Profit)
-                        </span>
-                        {entryPrice && (
-                          <button
-                            type="button"
-                            onClick={handleApplyCalculatedPrices}
-                            style={{
-                              background: "none",
-                              border: "none",
-                              color: "var(--flame-1)",
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              textDecoration: "underline",
-                              padding: 0,
-                            }}
-                          >
-                            Calculate SL/TP from pips
-                          </button>
-                        )}
-                      </div>
-
+                    {showAdvancedPrices && (
                       <div
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "repeat(3, 1fr)",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
                           gap: 10,
+                          marginTop: 10,
+                          padding: "12px",
+                          borderRadius: 10,
+                          background: "rgba(255, 255, 255, 0.02)",
+                          border: "1px solid var(--border)",
                         }}
                       >
-                        <div>
+                        <div className="field">
                           <label style={{ fontSize: 11 }}>Entry Price</label>
                           <input
                             type="number"
@@ -1174,7 +1061,7 @@ export function TradeFormModal({
                           />
                         </div>
 
-                        <div>
+                        <div className="field">
                           <label style={{ fontSize: 11 }}>Stop Loss Price</label>
                           <input
                             type="number"
@@ -1189,7 +1076,7 @@ export function TradeFormModal({
                           />
                         </div>
 
-                        <div>
+                        <div className="field">
                           <label style={{ fontSize: 11 }}>Take Profit Price</label>
                           <input
                             type="number"
@@ -1203,209 +1090,316 @@ export function TradeFormModal({
                             }}
                           />
                         </div>
+
+                        <div className="field">
+                          <label style={{ fontSize: 11 }}>Position Size (Lots)</label>
+                          <input
+                            type="number"
+                            step="any"
+                            className="dfx-input mono"
+                            placeholder="1.0"
+                            value={quantity}
+                            onChange={(e) => {
+                              setQuantity(e.target.value);
+                              markDirty();
+                            }}
+                          />
+                        </div>
+
+                        {entryPrice && (
+                          <div style={{ display: "flex", alignItems: "flex-end" }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={handleAutoCalcPrices}
+                              style={{ width: "100%", fontSize: 11.5 }}
+                            >
+                              Auto-calc from pips
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
+              </div>
 
-                {/* -------------------------------------------------------- */}
-                {/* SECTION B: CONFIRMATION CHECKLIST */}
-                {/* -------------------------------------------------------- */}
-                <div className="trade-form-card">
-                  <div className="trade-card-header">
-                    <div className="trade-card-title">
-                      <CheckSquare size={16} className="flame-icon" />
-                      <span>Confirmation Checklist</span>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      {/* Counter Badge */}
-                      <span
-                        className="chip"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 700,
-                          padding: "4px 10px",
-                          borderRadius: 100,
-                          background:
-                            checkedCount === 5
-                              ? "rgba(16, 185, 129, 0.15)"
-                              : checkedCount >= 3
-                                ? "rgba(255, 61, 0, 0.15)"
-                                : "rgba(255, 255, 255, 0.08)",
-                          color:
-                            checkedCount === 5
-                              ? "var(--win)"
-                              : checkedCount >= 3
-                                ? "var(--flame-1)"
-                                : "var(--text-2)",
-                          border:
-                            checkedCount === 5
-                              ? "1px solid rgba(16, 185, 129, 0.3)"
-                              : checkedCount >= 3
-                                ? "1px solid rgba(255, 61, 0, 0.3)"
-                                : "1px solid var(--border)",
-                        }}
-                      >
-                        {checkedCount}/{totalRules} Confirmed
-                      </span>
-
-                      {/* Create Custom Checklist button */}
-                      <button
-                        type="button"
-                        className="btn btn-xs"
-                        onClick={() => setShowChecklistModal(true)}
-                        style={{
-                          whiteSpace: "nowrap",
-                          background: "var(--grad-flame)",
-                          color: "#ffffff",
-                          border: "none",
-                          fontWeight: 700,
-                          borderRadius: 8,
-                          padding: "5px 10px",
-                          boxShadow: "0 2px 8px rgba(255, 61, 0, 0.3)",
-                        }}
-                      >
-                        <Plus size={13} /> Create Checklist
-                      </button>
-                    </div>
+              {/* ---------------------------------------------------------- */}
+              {/* SECTION 2: CONFIRMATION CHECKLIST */}
+              {/* ---------------------------------------------------------- */}
+              <div className="ryzelog-card">
+                <div className="ryzelog-card-header">
+                  <div className="ryzelog-card-title">
+                    <CheckSquare size={16} className="flame-icon" />
+                    <span>Confirmation Checklist</span>
                   </div>
 
-                  {/* Checklist Selector Dropdown */}
-                  <div className="field" style={{ marginBottom: 14 }}>
-                    <label>Select Checklist Template</label>
-                    <select
-                      className="dfx-input"
-                      value={selectedChecklistId}
-                      onChange={(e) => {
-                        setSelectedChecklistId(e.target.value);
-                        setCheckedRules([false, false, false, false, false]);
-                        markDirty();
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {/* Checked Counter Badge (e.g. 0/5) */}
+                    <span
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        padding: "4px 10px",
+                        borderRadius: 100,
+                        background:
+                          checkedCount === 5
+                            ? "rgba(16, 185, 129, 0.15)"
+                            : checkedCount >= 3
+                              ? "rgba(255, 61, 0, 0.15)"
+                              : "rgba(255, 255, 255, 0.08)",
+                        color:
+                          checkedCount === 5
+                            ? "var(--win)"
+                            : checkedCount >= 3
+                              ? "var(--flame-1)"
+                              : "var(--text-2)",
+                        border:
+                          checkedCount === 5
+                            ? "1px solid rgba(16, 185, 129, 0.3)"
+                            : checkedCount >= 3
+                              ? "1px solid rgba(255, 61, 0, 0.3)"
+                              : "1px solid var(--border)",
                       }}
                     >
-                      {availableChecklists.map((cl) => (
-                        <option key={cl.id} value={cl.id}>
-                          {cl.name} (5 rules)
-                        </option>
-                      ))}
-                    </select>
+                      {checkedCount}/{totalRules} Rules Confirmed
+                    </span>
+
+                    {/* Create Custom Checklist Button */}
+                    <button
+                      type="button"
+                      className="btn btn-xs"
+                      onClick={() => setShowChecklistModal(true)}
+                      style={{
+                        background: "linear-gradient(110deg, #FF3D00 0%, #FF006E 100%)",
+                        color: "#ffffff",
+                        border: "none",
+                        fontWeight: 700,
+                        borderRadius: 8,
+                        padding: "6px 12px",
+                        boxShadow: "0 2px 10px rgba(255, 61, 0, 0.3)",
+                      }}
+                    >
+                      <Plus size={13} /> Create Custom Checklist
+                    </button>
                   </div>
+                </div>
 
-                  {/* 5 Circular Checklist Items */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-                    {activeChecklist.items.map((ruleText: string, idx: number) => {
-                      const isChecked = Boolean(checkedRules[idx]);
-                      return (
-                        <div
-                          key={idx}
-                          onClick={() => toggleRule(idx)}
-                          className={`checklist-item-row ${isChecked ? "active" : ""}`}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            {/* Circular Checkbox */}
-                            <div
-                              className={`circular-check-btn ${isChecked ? "checked" : ""}`}
-                            >
-                              {isChecked && <Check size={13} color="#fff" strokeWidth={3} />}
-                            </div>
+                {/* Checklist Selection Dropdown */}
+                <div className="field" style={{ marginBottom: 14 }}>
+                  <label>Checklist Template</label>
+                  <select
+                    className="dfx-input"
+                    value={selectedChecklistId}
+                    onChange={(e) => {
+                      setSelectedChecklistId(e.target.value);
+                      setCheckedRules([false, false, false, false, false]);
+                      markDirty();
+                    }}
+                  >
+                    {availableChecklists.map((cl) => (
+                      <option key={cl.id} value={cl.id}>
+                        {cl.name} (5 rules)
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                            {/* Rule Text */}
-                            <span
-                              style={{
-                                fontSize: 13,
-                                color: isChecked ? "var(--text-1)" : "var(--text-2)",
-                                fontWeight: isChecked ? 600 : 400,
-                                lineHeight: 1.4,
-                              }}
-                            >
-                              {ruleText}
-                            </span>
+                {/* 5 Individual Circular Checklist Items */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+                  {activeChecklist.items.map((ruleText: string, idx: number) => {
+                    const isChecked = Boolean(checkedRules[idx]);
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => toggleRule(idx)}
+                        className={`checklist-item-row ${isChecked ? "active" : ""}`}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                          {/* Circular Selection Indicator */}
+                          <div
+                            className={`circular-check-btn ${isChecked ? "checked" : ""}`}
+                          >
+                            {isChecked && <Check size={13} color="#fff" strokeWidth={3} />}
                           </div>
 
+                          {/* Rule Text */}
                           <span
                             style={{
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: isChecked ? "var(--win)" : "var(--text-3)",
-                              textTransform: "uppercase",
-                              letterSpacing: 0.5,
+                              fontSize: 13,
+                              color: isChecked ? "var(--text-1)" : "var(--text-2)",
+                              fontWeight: isChecked ? 600 : 400,
+                              lineHeight: 1.4,
                             }}
                           >
-                            {isChecked ? "Confirmed" : "Missing"}
+                            {ruleText}
                           </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
 
-                {/* -------------------------------------------------------- */}
-                {/* SECTION C: PSYCHOLOGY (BEFORE ENTRY) */}
-                {/* -------------------------------------------------------- */}
-                <div className="trade-form-card">
-                  <div className="trade-card-header" style={{ marginBottom: 6 }}>
-                    <div className="trade-card-title">
-                      <Heart size={16} className="flame-icon" />
-                      <span>Psychology (Before Entry)</span>
-                    </div>
-                  </div>
-                  <p className="faint" style={{ fontSize: 12, marginBottom: 12 }}>
-                    Identify your emotional state prior to executing the trade. (Select all that apply)
-                  </p>
-
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                    {PSYCHOLOGY_EMOTIONS.map((emotion) => {
-                      const isSelected = selectedEmotions.includes(emotion);
-                      return (
-                        <button
-                          key={emotion}
-                          type="button"
-                          onClick={() => toggleEmotion(emotion)}
-                          className={`psych-emotion-chip ${isSelected ? "active" : ""}`}
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: isChecked ? "var(--win)" : "var(--text-3)",
+                            textTransform: "uppercase",
+                            letterSpacing: 0.5,
+                          }}
                         >
-                          {isSelected && <Check size={12} strokeWidth={3} />}
-                          <span>{emotion}</span>
-                        </button>
-                      );
-                    })}
+                          {isChecked ? "Confirmed" : "Missing"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ---------------------------------------------------------- */}
+              {/* SECTION 3: PSYCHOLOGY (BEFORE ENTRY) */}
+              {/* ---------------------------------------------------------- */}
+              <div className="ryzelog-card">
+                <div className="ryzelog-card-header" style={{ marginBottom: 4 }}>
+                  <div className="ryzelog-card-title">
+                    <Heart size={16} className="flame-icon" />
+                    <span>Psychology (Before Entry)</span>
                   </div>
+                </div>
+                <p className="faint" style={{ fontSize: 12, marginBottom: 12 }}>
+                  Select your emotional state prior to executing the trade:
+                </p>
+
+                {/* Selectable Psychology Tags */}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {PSYCHOLOGY_TAGS.map((tag) => {
+                    const isSelected = selectedEmotions.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleEmotion(tag)}
+                        className={`psych-emotion-chip ${isSelected ? "active" : ""}`}
+                      >
+                        {isSelected && <Check size={12} strokeWidth={3} />}
+                        <span>{tag}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* -------------------------------------------------------- */}
-                {/* SECTION D: PRE-ENTRY PROOF / CHART SNAPSHOTS */}
+                {/* SECTION 4: FOCUSED AND UNCERTAIN BUTTONS */}
                 {/* -------------------------------------------------------- */}
-                <div className="trade-form-card">
-                  <div className="trade-card-header" style={{ marginBottom: 6 }}>
-                    <div className="trade-card-title">
-                      <Eye size={16} className="flame-icon" />
-                      <span>Pre-Entry Proof / Chart Snapshots</span>
-                    </div>
+                <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.5,
+                      color: "var(--text-3)",
+                      marginBottom: 8,
+                    }}
+                  >
+                    Mental Clarity State
                   </div>
-                  <p className="faint" style={{ fontSize: 12, marginBottom: 12 }}>
-                    Upload or paste chart URLs taken <strong>before</strong> entering the trade.
-                  </p>
+                  <div className="ryzelog-clarity-group" style={{ margin: 0 }}>
+                    <button
+                      type="button"
+                      className={`ryzelog-clarity-btn ${mindsetState === "Focused" ? "active" : ""}`}
+                      onClick={() => handleSelectMindset("Focused")}
+                    >
+                      <Target size={15} />
+                      <span>Focused</span>
+                    </button>
 
-                  {/* URL Input */}
-                  <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+                    <button
+                      type="button"
+                      className={`ryzelog-clarity-btn ${mindsetState === "Uncertain" ? "active" : ""}`}
+                      onClick={() => handleSelectMindset("Uncertain")}
+                    >
+                      <HelpCircle size={15} />
+                      <span>Uncertain</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* ---------------------------------------------------------- */}
+              {/* SECTION 5: PROOF / CHART SNAPSHOTS */}
+              {/* ---------------------------------------------------------- */}
+              <div className="ryzelog-card">
+                <div className="ryzelog-card-header" style={{ marginBottom: 4 }}>
+                  <div className="ryzelog-card-title">
+                    <Eye size={16} className="flame-icon" />
+                    <span>Proof / Chart Snapshots</span>
+                  </div>
+                </div>
+                <p className="faint" style={{ fontSize: 12, marginBottom: 12 }}>
+                  Paste a direct chart image link (.png, .jpg, .jpeg, .gif, .webp or TradingView link) or upload:
+                </p>
+
+                {/* URL Input with Link Icon and Apply button */}
+                <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                  <div style={{ position: "relative", flex: 1 }}>
+                    <LinkIcon
+                      size={15}
+                      style={{
+                        position: "absolute",
+                        left: 12,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        color: "var(--text-3)",
+                        pointerEvents: "none",
+                      }}
+                    />
                     <input
                       type="url"
                       className="dfx-input"
-                      placeholder="https://www.tradingview.com/x/..."
-                      value={beforeUrlInput}
-                      onChange={(e) => setBeforeUrlInput(e.target.value)}
-                      style={{ flex: 1, fontSize: 12.5 }}
+                      placeholder="https://www.tradingview.com/x/... or image link"
+                      value={imageUrlInput}
+                      onChange={(e) => {
+                        setImageUrlInput(e.target.value);
+                        setUrlError(null);
+                      }}
+                      style={{ paddingLeft: 34, fontSize: 12.5 }}
                     />
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={handleAddBeforeUrl}
-                      style={{ whiteSpace: "nowrap" }}
-                    >
-                      <LinkIcon size={13} /> Apply
-                    </button>
                   </div>
 
-                  {/* File Upload Button */}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleApplyImageUrl}
+                    style={{
+                      background: "linear-gradient(110deg, #FF3D00 0%, #FF006E 100%)",
+                      color: "#fff",
+                      border: "none",
+                      fontWeight: 700,
+                      padding: "0 18px",
+                      borderRadius: 10,
+                      fontSize: 13,
+                    }}
+                  >
+                    Apply
+                  </button>
+                </div>
+
+                {urlError && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "var(--loss)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 4,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <AlertCircle size={13} />
+                    <span>{urlError}</span>
+                  </div>
+                )}
+
+                {/* Device Upload Alternative */}
+                <div style={{ marginTop: 6 }}>
                   <label
                     className="btn btn-ghost btn-sm"
                     style={{
@@ -1415,668 +1409,449 @@ export function TradeFormModal({
                       borderStyle: "dashed",
                     }}
                   >
-                    <Upload size={14} /> Upload Pre-Trade Screenshot
+                    <Upload size={14} /> Upload Screenshot From Device
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
                       style={{ display: "none" }}
-                      onChange={handleUploadBeforeFile}
+                      onChange={handleUploadDeviceFile}
                     />
                   </label>
-
-                  {/* Multiple Screenshot Previews */}
-                  {beforeScreenshots.length > 0 ? (
-                    <div className="screenshot-grid-preview">
-                      {beforeScreenshots.map((url, idx) => (
-                        <div key={idx} className="screenshot-thumb-item">
-                          <img src={url} alt={`Pre-trade screenshot ${idx + 1}`} />
-                          <button
-                            type="button"
-                            className="screenshot-thumb-remove-btn"
-                            onClick={() => handleRemoveBeforeScreenshot(idx)}
-                            aria-label="Remove screenshot"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div
-                      className="faint"
-                      style={{
-                        padding: "12px",
-                        textAlign: "center",
-                        border: "1px dashed var(--border)",
-                        borderRadius: "var(--radius-sm)",
-                        fontSize: 12,
-                        marginTop: 10,
-                      }}
-                    >
-                      No pre-trade screenshots attached yet.
-                    </div>
-                  )}
                 </div>
+
+                {/* Applied Chart Image Previews */}
+                {beforeScreenshots.length > 0 && (
+                  <div className="screenshot-grid-preview" style={{ marginTop: 12 }}>
+                    {beforeScreenshots.map((url, idx) => (
+                      <div key={idx} className="screenshot-thumb-item">
+                        <img src={url} alt={`Chart proof ${idx + 1}`} />
+                        <button
+                          type="button"
+                          className="screenshot-thumb-remove-btn"
+                          onClick={() => handleRemoveScreenshot(idx)}
+                          aria-label="Remove screenshot"
+                          title="Remove image"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* RIGHT COLUMN: Linked Account, Summary Card, Trade Outcome, Review */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-                {/* -------------------------------------------------------- */}
-                {/* SECTION F: TRADE SUMMARY CARD (STICKY / PROMINENT) */}
-                {/* -------------------------------------------------------- */}
-                <div
-                  className="trade-form-card"
-                  style={{
-                    border: "1px solid rgba(255, 61, 0, 0.4)",
-                    background:
-                      "linear-gradient(135deg, rgba(255, 61, 0, 0.08), rgba(255, 0, 110, 0.04))",
-                    boxShadow: "0 4px 20px rgba(255, 61, 0, 0.12)",
-                  }}
-                >
-                  <div className="trade-card-header">
-                    <div className="trade-card-title">
-                      <Sparkles size={16} className="flame-icon" />
-                      <span>Trade Summary</span>
-                    </div>
+              {/* ---------------------------------------------------------- */}
+              {/* SECTION 6: LINKED ACCOUNTS */}
+              {/* ---------------------------------------------------------- */}
+              <div className="ryzelog-card">
+                <div className="ryzelog-card-header" style={{ marginBottom: 6 }}>
+                  <div className="ryzelog-card-title">
+                    <Layers size={16} className="flame-icon" />
+                    <span>Linked Accounts</span>
+                  </div>
+                </div>
 
-                    {/* Trade Grade Badge */}
-                    <div
-                      style={{
-                        padding: "4px 12px",
-                        borderRadius: 100,
-                        fontSize: 13,
-                        fontWeight: 800,
-                        fontFamily: "Space Grotesk, sans-serif",
-                        letterSpacing: 0.5,
-                        background:
-                          tradeGrade === "A+"
-                            ? "var(--grad-flame)"
-                            : tradeGrade === "A"
-                              ? "rgba(16, 185, 129, 0.2)"
-                              : tradeGrade === "B"
-                                ? "rgba(0, 198, 255, 0.2)"
-                                : tradeGrade === "C"
-                                  ? "rgba(245, 158, 11, 0.2)"
-                                  : "rgba(239, 68, 68, 0.2)",
-                        color:
-                          tradeGrade === "A+"
-                            ? "#ffffff"
-                            : tradeGrade === "A"
-                              ? "var(--win)"
-                              : tradeGrade === "B"
-                                ? "var(--tech-2)"
-                                : tradeGrade === "C"
-                                  ? "var(--warning)"
-                                  : "var(--loss)",
-                        border: tradeGrade === "A+" ? "none" : "1px solid currentColor",
-                        boxShadow:
-                          tradeGrade === "A+"
-                            ? "0 0 16px rgba(255, 61, 0, 0.4)"
-                            : undefined,
+                {accounts.length === 0 ? (
+                  <div className="faint" style={{ fontSize: 12.5 }}>
+                    No connected trading accounts found. You can link accounts anytime in Settings.
+                  </div>
+                ) : (
+                  <div className="field">
+                    <select
+                      className="dfx-input"
+                      value={accountId}
+                      onChange={(e) => {
+                        setAccountId(e.target.value);
+                        markDirty();
                       }}
                     >
-                      {tradeGrade} GRADE
-                    </div>
-                  </div>
+                      <option value="">No account linked</option>
+                      {accounts.map((a: any) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({a.currency ?? "USD"}) · Balance:{" "}
+                          {money(Number(a.current_balance ?? a.starting_balance))}
+                        </option>
+                      ))}
+                    </select>
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: 12,
-                      padding: "12px 0",
-                      borderTop: "1px solid var(--border)",
-                      borderBottom: "1px solid var(--border)",
-                    }}
-                  >
-                    <div>
-                      <div
-                        className="faint"
-                        style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5 }}
-                      >
-                        Direction
-                      </div>
+                    {riskDollarAmount && (
                       <div
                         style={{
-                          marginTop: 2,
-                          fontWeight: 700,
-                          fontSize: 14,
-                          color: direction === "Buy" ? "var(--win)" : "var(--loss)",
-                        }}
-                      >
-                        {direction === "Buy" ? "BUY (Long)" : "SELL (Short)"}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div
-                        className="faint"
-                        style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5 }}
-                      >
-                        Pair / Symbol
-                      </div>
-                      <div className="mono" style={{ marginTop: 2, fontWeight: 700, fontSize: 14 }}>
-                        {(showCustomSymbolInput ? customSymbolInput : symbol || "EURUSD").toUpperCase()}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div
-                        className="faint"
-                        style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5 }}
-                      >
-                        Session
-                      </div>
-                      <div style={{ marginTop: 2, fontWeight: 600, fontSize: 13 }}>{session}</div>
-                    </div>
-
-                    <div>
-                      <div
-                        className="faint"
-                        style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5 }}
-                      >
-                        Planned R:R
-                      </div>
-                      <div
-                        className="mono"
-                        style={{
-                          marginTop: 2,
-                          fontWeight: 700,
-                          fontSize: 13,
+                          fontSize: 12,
+                          marginTop: 6,
                           color: "var(--flame-1)",
+                          fontWeight: 600,
                         }}
                       >
-                        {plannedRR ? `1:${plannedRR}` : "—"}
+                        Risk: {riskPercent}% of account balance = ${riskDollarAmount}
                       </div>
-                    </div>
+                    )}
                   </div>
+                )}
+              </div>
 
-                  {/* Rules Breakdown */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(3, 1fr)",
-                      gap: 8,
-                      marginTop: 12,
-                      textAlign: "center",
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: "8px",
-                        background: "rgba(255,255,255,0.03)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      <div className="faint" style={{ fontSize: 10, textTransform: "uppercase" }}>
-                        Total Rules
-                      </div>
-                      <div className="mono" style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>
-                        {totalRules}
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "8px",
-                        background: "rgba(16, 185, 129, 0.08)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      <div
-                        style={{ fontSize: 10, textTransform: "uppercase", color: "var(--win)" }}
-                      >
-                        Checked
-                      </div>
-                      <div
-                        className="mono"
-                        style={{ fontSize: 16, fontWeight: 700, marginTop: 2, color: "var(--win)" }}
-                      >
-                        {checkedCount}
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "8px",
-                        background: "rgba(239, 68, 68, 0.08)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      <div
-                        style={{ fontSize: 10, textTransform: "uppercase", color: "var(--loss)" }}
-                      >
-                        Missing
-                      </div>
-                      <div
-                        className="mono"
-                        style={{
-                          fontSize: 16,
-                          fontWeight: 700,
-                          marginTop: 2,
-                          color: "var(--loss)",
-                        }}
-                      >
-                        {missingRules}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* -------------------------------------------------------- */}
-                {/* SECTION E: LINKED ACCOUNTS */}
-                {/* -------------------------------------------------------- */}
-                <div className="trade-form-card">
-                  <div className="trade-card-header" style={{ marginBottom: 8 }}>
-                    <div className="trade-card-title">
-                      <Layers size={16} className="flame-icon" />
-                      <span>Linked Trading Account</span>
-                    </div>
-                  </div>
-
-                  {accounts.length === 0 ? (
-                    <div className="faint" style={{ fontSize: 12.5 }}>
-                      No connected accounts. You can link accounts anytime in Settings.
-                    </div>
-                  ) : (
-                    <div className="field">
-                      <select
-                        className="dfx-input"
-                        value={accountId}
-                        onChange={(e) => {
-                          setAccountId(e.target.value);
-                          markDirty();
-                        }}
-                      >
-                        <option value="">No account linked</option>
-                        {accounts.map((a: any) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name} ({a.currency ?? "USD"}) · Balance:{" "}
-                            {money(Number(a.current_balance ?? a.starting_balance))}
-                          </option>
-                        ))}
-                      </select>
-
-                      {riskDollarAmount && (
-                        <div
-                          className="faint"
-                          style={{
-                            fontSize: 12,
-                            marginTop: 6,
-                            color: "var(--flame-1)",
-                            fontWeight: 600,
-                          }}
-                        >
-                          Risk Calculation: {riskPercent}% of account balance = ${riskDollarAmount}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* -------------------------------------------------------- */}
-                {/* SECTION G: TRADE OUTCOME & EXECUTION REVIEW (CRITICAL) */}
-                {/* -------------------------------------------------------- */}
-                <div
-                  className="trade-form-card"
-                  style={{
-                    border: isEditing
-                      ? "1px solid rgba(255, 61, 0, 0.3)"
-                      : undefined,
-                  }}
-                >
-                  <div className="trade-card-header">
-                    <div className="trade-card-title">
+              {/* ---------------------------------------------------------- */}
+              {/* OPTIONAL/EDITING: TRADE OUTCOME & REVIEW (POST-TRADE) */}
+              {/* ---------------------------------------------------------- */}
+              {(isEditing || showOutcomeSection) && (
+                <div className="ryzelog-card">
+                  <div className="ryzelog-card-header">
+                    <div className="ryzelog-card-title">
                       <Award size={16} style={{ color: "var(--win)" }} />
-                      <span>Trade Outcome &amp; Post-Trade Update</span>
+                      <span>Trade Outcome &amp; Execution Review</span>
                     </div>
 
                     {!isEditing && (
                       <button
                         type="button"
                         className="btn btn-ghost btn-xs"
-                        onClick={() => setShowOutcomeSection(!showOutcomeSection)}
-                        style={{ fontSize: 11 }}
+                        onClick={() => setShowOutcomeSection(false)}
                       >
-                        {showOutcomeSection ? "Hide Outcome" : "+ Record as Closed"}
+                        Hide
                       </button>
                     )}
                   </div>
 
-                  {(isEditing || showOutcomeSection) && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                      {/* Outcome Preset Selector */}
-                      <div>
-                        <label style={{ fontSize: 11, marginBottom: 6, display: "block" }}>
-                          Outcome Status
-                        </label>
-                        <div className="trade-outcome-btn-grid">
-                          <button
-                            type="button"
-                            className={`trade-outcome-pill ${
-                              outcomeStatus === "TP Hit" ? "active-tp" : ""
-                            }`}
-                            onClick={() => selectOutcomePreset("TP Hit")}
-                          >
-                            <Check size={13} /> TP Hit (Win)
-                          </button>
-
-                          <button
-                            type="button"
-                            className={`trade-outcome-pill ${
-                              outcomeStatus === "SL Hit" ? "active-sl" : ""
-                            }`}
-                            onClick={() => selectOutcomePreset("SL Hit")}
-                          >
-                            <X size={13} /> SL Hit (Loss)
-                          </button>
-
-                          <button
-                            type="button"
-                            className={`trade-outcome-pill ${
-                              outcomeStatus === "Break Even" ? "active-be" : ""
-                            }`}
-                            onClick={() => selectOutcomePreset("Break Even")}
-                          >
-                            Break Even
-                          </button>
-
-                          <button
-                            type="button"
-                            className={`trade-outcome-pill ${
-                              outcomeStatus === "Closed Manually" ? "active-manual" : ""
-                            }`}
-                            onClick={() => selectOutcomePreset("Closed Manually")}
-                          >
-                            Closed Manually
-                          </button>
-
-                          <button
-                            type="button"
-                            className={`trade-outcome-pill ${
-                              outcomeStatus === "Cancelled" ? "active-cancel" : ""
-                            }`}
-                            onClick={() => selectOutcomePreset("Cancelled")}
-                          >
-                            Cancelled
-                          </button>
-
-                          <button
-                            type="button"
-                            className={`trade-outcome-pill ${
-                              outcomeStatus === "Open" ? "active-open" : ""
-                            }`}
-                            onClick={() => selectOutcomePreset("Open")}
-                          >
-                            Open / In Progress
-                          </button>
-                        </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div>
+                      <label style={{ fontSize: 11, marginBottom: 6, display: "block" }}>
+                        Outcome Status
+                      </label>
+                      <div className="trade-outcome-btn-grid">
+                        <button
+                          type="button"
+                          className={`trade-outcome-pill ${outcomeStatus === "TP Hit" ? "active-tp" : ""}`}
+                          onClick={() => selectOutcomePreset("TP Hit")}
+                        >
+                          <Check size={13} /> TP Hit (Win)
+                        </button>
+                        <button
+                          type="button"
+                          className={`trade-outcome-pill ${outcomeStatus === "SL Hit" ? "active-sl" : ""}`}
+                          onClick={() => selectOutcomePreset("SL Hit")}
+                        >
+                          <X size={13} /> SL Hit (Loss)
+                        </button>
+                        <button
+                          type="button"
+                          className={`trade-outcome-pill ${outcomeStatus === "Break Even" ? "active-be" : ""}`}
+                          onClick={() => selectOutcomePreset("Break Even")}
+                        >
+                          Break Even
+                        </button>
+                        <button
+                          type="button"
+                          className={`trade-outcome-pill ${outcomeStatus === "Closed Manually" ? "active-manual" : ""}`}
+                          onClick={() => selectOutcomePreset("Closed Manually")}
+                        >
+                          Closed Manually
+                        </button>
+                        <button
+                          type="button"
+                          className={`trade-outcome-pill ${outcomeStatus === "Cancelled" ? "active-cancel" : ""}`}
+                          onClick={() => selectOutcomePreset("Cancelled")}
+                        >
+                          Cancelled
+                        </button>
                       </div>
+                    </div>
 
-                      {/* Exit Results Grid */}
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "1fr 1fr",
-                          gap: 10,
-                        }}
-                      >
-                        <div className="field">
-                          <label>Actual Exit Price</label>
-                          <input
-                            type="number"
-                            step="any"
-                            className="dfx-input mono"
-                            placeholder="e.g. 1.08950"
-                            value={exitPrice}
-                            onChange={(e) => {
-                              setExitPrice(e.target.value);
-                              markDirty();
-                            }}
-                          />
-                        </div>
-
-                        <div className="field">
-                          <label>Final Profit / Loss ($)</label>
-                          <input
-                            type="number"
-                            step="any"
-                            className="dfx-input mono"
-                            placeholder="e.g. 250.00"
-                            value={pnlInput}
-                            onChange={(e) => {
-                              setPnlInput(e.target.value);
-                              markDirty();
-                            }}
-                            style={{
-                              color: pnlColor,
-                              fontWeight: 700,
-                            }}
-                          />
-                        </div>
-
-                        <div className="field">
-                          <label>Closing Date &amp; Time</label>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <input
-                              type="date"
-                              className="dfx-input"
-                              value={exitDate}
-                              onChange={(e) => {
-                                setExitDate(e.target.value);
-                                markDirty();
-                              }}
-                              style={{ flex: 1.4 }}
-                            />
-                            <input
-                              type="time"
-                              className="dfx-input"
-                              value={exitTime}
-                              onChange={(e) => {
-                                setExitTime(e.target.value);
-                                markDirty();
-                              }}
-                              style={{ flex: 1 }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="field">
-                          <label>Realized R:R</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            className="dfx-input mono"
-                            placeholder={
-                              autoCalculatedActualRR != null
-                                ? `Auto: ${autoCalculatedActualRR}R`
-                                : "e.g. 2.80"
-                            }
-                            value={actualRRInput}
-                            onChange={(e) => {
-                              setActualRRInput(e.target.value);
-                              markDirty();
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Post-Trade Review Notes */}
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10 }}>
                       <div className="field">
-                        <label>Post-Trade Review &amp; Execution Notes</label>
-                        <textarea
-                          className="dfx-input"
-                          rows={2}
-                          placeholder="What went well? Any emotional hesitation or premature exit? Rules followed?"
-                          value={reviewNotes}
+                        <label>Exit Price</label>
+                        <input
+                          type="number"
+                          step="any"
+                          className="dfx-input mono"
+                          placeholder="e.g. 1.08950"
+                          value={exitPrice}
                           onChange={(e) => {
-                            setReviewNotes(e.target.value);
+                            setExitPrice(e.target.value);
                             markDirty();
                           }}
                         />
                       </div>
 
-                      {/* Post-Trade Chart Snapshots (After) */}
-                      <div>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            marginBottom: 4,
+                      <div className="field">
+                        <label>Final P&amp;L ($)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          className="dfx-input mono"
+                          placeholder="e.g. 250.00"
+                          value={pnlInput}
+                          onChange={(e) => {
+                            setPnlInput(e.target.value);
+                            markDirty();
                           }}
-                        >
-                          <label style={{ fontSize: 11 }}>Post-Trade Chart Snapshots (After)</label>
-                        </div>
+                          style={{
+                            color: effectivePnl > 0 ? "var(--win)" : effectivePnl < 0 ? "var(--loss)" : "inherit",
+                            fontWeight: 700,
+                          }}
+                        />
+                      </div>
 
-                        {/* URL input */}
-                        <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+                      <div className="field">
+                        <label>Closing Date &amp; Time</label>
+                        <div style={{ display: "flex", gap: 4 }}>
                           <input
-                            type="url"
+                            type="date"
                             className="dfx-input"
-                            placeholder="https://www.tradingview.com/x/... (After trade exit)"
-                            value={afterUrlInput}
-                            onChange={(e) => setAfterUrlInput(e.target.value)}
-                            style={{ flex: 1, fontSize: 12.5 }}
+                            value={exitDate}
+                            onChange={(e) => {
+                              setExitDate(e.target.value);
+                              markDirty();
+                            }}
+                            style={{ flex: 1.4 }}
                           />
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-xs"
-                            onClick={handleAddAfterUrl}
-                            style={{ whiteSpace: "nowrap" }}
-                          >
-                            <LinkIcon size={13} /> Apply
-                          </button>
-                        </div>
-
-                        {/* File upload */}
-                        <label
-                          className="btn btn-ghost btn-sm"
-                          style={{
-                            width: "100%",
-                            justifyContent: "center",
-                            cursor: "pointer",
-                            borderStyle: "dashed",
-                          }}
-                        >
-                          <Upload size={14} /> Upload After-Trade Screenshot
                           <input
-                            type="file"
-                            accept="image/*"
-                            style={{ display: "none" }}
-                            onChange={handleUploadAfterFile}
+                            type="time"
+                            className="dfx-input"
+                            value={exitTime}
+                            onChange={(e) => {
+                              setExitTime(e.target.value);
+                              markDirty();
+                            }}
+                            style={{ flex: 1 }}
                           />
-                        </label>
+                        </div>
+                      </div>
 
-                        {afterScreenshots.length > 0 && (
-                          <div className="screenshot-grid-preview">
-                            {afterScreenshots.map((url, idx) => (
-                              <div key={idx} className="screenshot-thumb-item">
-                                <img src={url} alt={`Post-trade screenshot ${idx + 1}`} />
-                                <button
-                                  type="button"
-                                  className="screenshot-thumb-remove-btn"
-                                  onClick={() => handleRemoveAfterScreenshot(idx)}
-                                  aria-label="Remove screenshot"
-                                >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                      <div className="field">
+                        <label>Realized R:R</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          className="dfx-input mono"
+                          placeholder="e.g. 2.80"
+                          value={actualRRInput}
+                          onChange={(e) => {
+                            setActualRRInput(e.target.value);
+                            markDirty();
+                          }}
+                        />
                       </div>
                     </div>
-                  )}
 
-                  {!isEditing && !showOutcomeSection && (
-                    <div className="faint" style={{ fontSize: 12 }}>
-                      Trade will be saved as <strong>Open / In Progress</strong>. You can update the
-                      outcome, PnL, and after-trade screenshots anytime after exit.
+                    <div className="field">
+                      <label>Post-Trade Review &amp; Lessons</label>
+                      <textarea
+                        className="dfx-input"
+                        rows={2}
+                        placeholder="Execution observations, emotional discipline, lessons learned..."
+                        value={reviewNotes}
+                        onChange={(e) => {
+                          setReviewNotes(e.target.value);
+                          markDirty();
+                        }}
+                      />
                     </div>
-                  )}
-                </div>
 
-                {/* -------------------------------------------------------- */}
-                {/* PRE-TRADE RATIONALE / OBSERVATIONS */}
-                {/* -------------------------------------------------------- */}
-                <div className="trade-form-card">
-                  <div className="trade-card-header" style={{ marginBottom: 6 }}>
-                    <div className="trade-card-title">
-                      <span>Pre-Trade Thesis &amp; Confluences</span>
+                    {/* After Trade Screenshot */}
+                    <div>
+                      <label style={{ fontSize: 11, marginBottom: 4, display: "block" }}>
+                        Post-Trade Chart Screenshot (After)
+                      </label>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <input
+                          type="url"
+                          className="dfx-input"
+                          placeholder="https://www.tradingview.com/x/... (After exit)"
+                          value={afterUrlInput}
+                          onChange={(e) => setAfterUrlInput(e.target.value)}
+                          style={{ flex: 1, fontSize: 12.5 }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          onClick={handleAddAfterUrl}
+                        >
+                          <LinkIcon size={13} /> Apply
+                        </button>
+                      </div>
+
+                      {afterScreenshots.length > 0 && (
+                        <div className="screenshot-grid-preview" style={{ marginTop: 8 }}>
+                          {afterScreenshots.map((url, idx) => (
+                            <div key={idx} className="screenshot-thumb-item">
+                              <img src={url} alt={`After Trade ${idx + 1}`} />
+                              <button
+                                type="button"
+                                className="screenshot-thumb-remove-btn"
+                                onClick={() => handleRemoveAfterScreenshot(idx)}
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <textarea
-                    className="dfx-input"
-                    rows={2}
-                    placeholder="HTF bias, order flow zones, key levels, or catalyst notes..."
-                    value={userNotes}
-                    onChange={(e) => {
-                      setUserNotes(e.target.value);
-                      markDirty();
-                    }}
-                  />
                 </div>
+              )}
+
+              {!isEditing && !showOutcomeSection && (
+                <div style={{ textAlign: "right", marginTop: -8 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowOutcomeSection(true)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "var(--flame-1)",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      textDecoration: "underline",
+                      padding: 0,
+                    }}
+                  >
+                    + Record as Closed / Completed Trade
+                  </button>
+                </div>
+              )}
+
+              {/* ---------------------------------------------------------- */}
+              {/* SECTION 7: TRADE SUMMARY (Exact 6 Cards + Grade Indicator) */}
+              {/* ---------------------------------------------------------- */}
+              <div
+                className="ryzelog-card"
+                style={{
+                  border: "1px solid rgba(255, 61, 0, 0.4)",
+                  background:
+                    "linear-gradient(135deg, rgba(255, 61, 0, 0.05), rgba(255, 0, 110, 0.03))",
+                  boxShadow: "0 4px 18px rgba(255, 61, 0, 0.08)",
+                }}
+              >
+                <div className="ryzelog-card-header" style={{ marginBottom: 10 }}>
+                  <div className="ryzelog-card-title">
+                    <Sparkles size={16} className="flame-icon" />
+                    <span>Trade Summary</span>
+                  </div>
+
+                  {/* Overall Grade Indicator on Top-Right Corner */}
+                  <div
+                    style={{
+                      padding: "4px 14px",
+                      borderRadius: 100,
+                      fontSize: 13.5,
+                      fontWeight: 800,
+                      fontFamily: "Space Grotesk, sans-serif",
+                      letterSpacing: 0.5,
+                      background:
+                        tradeGrade === "A+"
+                          ? "linear-gradient(110deg, #FF3D00 0%, #FF006E 100%)"
+                          : tradeGrade === "A"
+                            ? "rgba(16, 185, 129, 0.2)"
+                            : tradeGrade === "B"
+                              ? "rgba(0, 198, 255, 0.2)"
+                              : tradeGrade === "C"
+                                ? "rgba(245, 158, 11, 0.2)"
+                                : "rgba(239, 68, 68, 0.2)",
+                      color:
+                        tradeGrade === "A+"
+                          ? "#ffffff"
+                          : tradeGrade === "A"
+                            ? "var(--win)"
+                            : tradeGrade === "B"
+                              ? "var(--tech-2)"
+                              : tradeGrade === "C"
+                                ? "var(--warning)"
+                                : "var(--loss)",
+                      border: tradeGrade === "A+" ? "none" : "1px solid currentColor",
+                      boxShadow:
+                        tradeGrade === "A+" ? "0 0 16px rgba(255, 61, 0, 0.4)" : undefined,
+                    }}
+                  >
+                    {tradeGrade} GRADE
+                  </div>
+                </div>
+
+                {/* EXACT SIX INFORMATION CARDS */}
+                <div className="ryzelog-summary-grid">
+                  {/* 1. Direction */}
+                  <div className="ryzelog-summary-box">
+                    <div className="ryzelog-summary-box-label">Direction</div>
+                    <div
+                      className="ryzelog-summary-box-val"
+                      style={{
+                        color: direction === "Buy" ? "var(--win)" : "var(--loss)",
+                      }}
+                    >
+                      {direction === "Buy" ? "BUY" : "SELL"}
+                    </div>
+                  </div>
+
+                  {/* 2. Session */}
+                  <div className="ryzelog-summary-box">
+                    <div className="ryzelog-summary-box-label">Session</div>
+                    <div className="ryzelog-summary-box-val" style={{ fontSize: 13 }}>
+                      {session.replace(" Session", "")}
+                    </div>
+                  </div>
+
+                  {/* 3. Pair */}
+                  <div className="ryzelog-summary-box">
+                    <div className="ryzelog-summary-box-label">Pair</div>
+                    <div className="ryzelog-summary-box-val mono">
+                      {symbol.toUpperCase()}
+                    </div>
+                  </div>
+
+                  {/* 4. Total Rules */}
+                  <div className="ryzelog-summary-box">
+                    <div className="ryzelog-summary-box-label">Total Rules</div>
+                    <div className="ryzelog-summary-box-val mono">
+                      {totalRules}
+                    </div>
+                  </div>
+
+                  {/* 5. Checked */}
+                  <div className={`ryzelog-summary-box ${checkedCount > 0 ? "highlight-win" : ""}`}>
+                    <div className="ryzelog-summary-box-label">Checked</div>
+                    <div className="ryzelog-summary-box-val mono">
+                      {checkedCount}
+                    </div>
+                  </div>
+
+                  {/* 6. Missing */}
+                  <div className={`ryzelog-summary-box ${missingRules > 0 ? "highlight-loss" : ""}`}>
+                    <div className="ryzelog-summary-box-label">Missing</div>
+                    <div className="ryzelog-summary-box-val mono">
+                      {missingRules}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ---------------------------------------------------------- */}
+              {/* SECTION 8: TRADE DECISION (Two Large Buttons) */}
+              {/* ---------------------------------------------------------- */}
+              <div className="ryzelog-decision-grid">
+                {/* TAKE TRADE Button */}
+                <button
+                  type="submit"
+                  className="ryzelog-btn-take"
+                  disabled={isSubmitting}
+                >
+                  <Check size={18} strokeWidth={3} />
+                  <span>{isSubmitting ? "Saving Trade…" : isEditing ? "UPDATE TRADE" : "TAKE TRADE"}</span>
+                </button>
+
+                {/* Cancel Trade Button */}
+                <button
+                  type="button"
+                  className="ryzelog-btn-cancel"
+                  onClick={handleCancelTrade}
+                  disabled={isSubmitting}
+                >
+                  <X size={18} />
+                  <span>Cancel Trade</span>
+                </button>
               </div>
             </div>
           </form>
-
-          {/* MODAL FOOTER: TRADE DECISION BUTTONS */}
-          <div
-            className="modal-foot"
-            style={{
-              marginTop: 18,
-              borderTop: "1px solid var(--border)",
-              paddingTop: 14,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={handleClose}
-              disabled={isSubmitting}
-              style={{
-                padding: "10px 22px",
-                fontWeight: 600,
-                fontSize: 13,
-                borderRadius: 10,
-              }}
-            >
-              CANCEL TRADE
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleSubmit}
-              disabled={isSubmitting}
-              style={{
-                minWidth: 190,
-                padding: "11px 26px",
-                justifyContent: "center",
-                fontWeight: 700,
-                fontSize: 14,
-                borderRadius: 10,
-                background: "var(--grad-flame)",
-                boxShadow: "0 4px 18px rgba(255, 61, 0, 0.4)",
-                color: "#ffffff",
-                border: "none",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              <Check size={16} strokeWidth={2.5} />
-              {isSubmitting
-                ? "Recording Trade…"
-                : isEditing
-                  ? "UPDATE TRADE"
-                  : "TAKE TRADE"}
-            </button>
-          </div>
         </div>
       </div>
 
