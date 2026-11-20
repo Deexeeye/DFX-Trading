@@ -798,9 +798,9 @@ export function TradeFormModal({
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                  {/* First Row: Trade No., Date, Session, Symbol/Pair (+) */}
-                  <div className="ryzelog-grid-4">
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  {/* Row 1: Trade No. & Date */}
+                  <div className="ryzelog-grid-2">
                     <div className="field">
                       <label>Trade No.</label>
                       <input
@@ -829,7 +829,10 @@ export function TradeFormModal({
                         required
                       />
                     </div>
+                  </div>
 
+                  {/* Row 2: Session & Symbol / Pair */}
+                  <div className="ryzelog-grid-2">
                     <div className="field">
                       <label>Session</label>
                       <select
@@ -928,34 +931,35 @@ export function TradeFormModal({
                     </div>
                   )}
 
-                  {/* Second Row: Direction, Risk %, SL Pips, TP Pips */}
-                  <div className="ryzelog-grid-4">
-                    <div className="field">
-                      <label>Direction</label>
-                      <div className="ryzelog-direction-group">
-                        <button
-                          type="button"
-                          className={`ryzelog-dir-btn ${direction === "Buy" ? "active-buy" : ""}`}
-                          onClick={() => {
-                            setDirection("Buy");
-                            markDirty();
-                          }}
-                        >
-                          <TrendingUp size={14} /> Buy
-                        </button>
-                        <button
-                          type="button"
-                          className={`ryzelog-dir-btn ${direction === "Sell" ? "active-sell" : ""}`}
-                          onClick={() => {
-                            setDirection("Sell");
-                            markDirty();
-                          }}
-                        >
-                          <TrendingDown size={14} /> Sell
-                        </button>
-                      </div>
+                  {/* Row 3: Direction (Full-width dual buttons) */}
+                  <div className="field">
+                    <label>Direction</label>
+                    <div className="ryzelog-direction-group">
+                      <button
+                        type="button"
+                        className={`ryzelog-dir-btn ${direction === "Buy" ? "active-buy" : ""}`}
+                        onClick={() => {
+                          setDirection("Buy");
+                          markDirty();
+                        }}
+                      >
+                        <TrendingUp size={15} /> Buy
+                      </button>
+                      <button
+                        type="button"
+                        className={`ryzelog-dir-btn ${direction === "Sell" ? "active-sell" : ""}`}
+                        onClick={() => {
+                          setDirection("Sell");
+                          markDirty();
+                        }}
+                      >
+                        <TrendingDown size={15} /> Sell
+                      </button>
                     </div>
+                  </div>
 
+                  {/* Row 4: Risk %, SL PIPS, TP PIPS (3 Columns) */}
+                  <div className="ryzelog-grid-3">
                     <div className="field">
                       <label>Risk %</label>
                       <div className="trade-addon-input-wrap">

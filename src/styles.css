@@ -4331,7 +4331,7 @@ html.dark .confluence-dot.unfilled {
    Add / Edit Trade Form (Exact RyzeLog Architecture + DFX Design System)
    ========================================================================== */
 .add-trade-modal {
-  max-width: 880px;
+  max-width: 540px; /* Resized into sleek vertical form modal */
   width: 95vw;
   border-radius: 18px;
   border: 1px solid var(--border);
@@ -4346,11 +4346,11 @@ html.light .add-trade-modal {
 .ryzelog-stack-flow {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 .ryzelog-card {
-  padding: 20px 22px;
+  padding: 16px 18px;
   border-radius: 14px;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.025);
@@ -4367,32 +4367,39 @@ html.light .ryzelog-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 .ryzelog-card-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--text-1);
 }
 
-/* 4-column responsive grid for Row 1 and Row 2 */
+/* Vertical 2-column & 3-column responsive grids */
+.ryzelog-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.ryzelog-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
 .ryzelog-grid-4 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-}
-@media (max-width: 768px) {
-  .ryzelog-grid-4 {
-    grid-template-columns: repeat(2, 1fr);
-  }
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
 }
 @media (max-width: 480px) {
+  .ryzelog-grid-2,
+  .ryzelog-grid-3,
   .ryzelog-grid-4 {
     grid-template-columns: 1fr;
   }
@@ -4402,7 +4409,7 @@ html.light .ryzelog-card {
 .ryzelog-direction-group {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 8px;
   height: 42px;
 }
 .ryzelog-dir-btn {
@@ -4443,17 +4450,17 @@ html.light .ryzelog-dir-btn {
 .ryzelog-clarity-group {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 14px;
+  gap: 10px;
+  margin-top: 12px;
 }
 .ryzelog-clarity-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 18px;
+  padding: 10px 16px;
   border-radius: 10px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.03);
@@ -4485,25 +4492,20 @@ html.light .ryzelog-clarity-btn.active {
   color: #e11d48;
 }
 
-/* Trade Summary 6-Box Grid */
+/* Trade Summary 6-Box Grid (3x2 for sleek vertical layout) */
 .ryzelog-summary-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
-  margin-top: 14px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
 }
-@media (max-width: 768px) {
-  .ryzelog-summary-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-@media (max-width: 480px) {
+@media (max-width: 440px) {
   .ryzelog-summary-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 .ryzelog-summary-box {
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.03);
@@ -4512,7 +4514,7 @@ html.light .ryzelog-clarity-btn.active {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  min-height: 72px;
+  min-height: 68px;
 }
 [data-theme="light"] .ryzelog-summary-box,
 html.light .ryzelog-summary-box {
@@ -4520,15 +4522,15 @@ html.light .ryzelog-summary-box {
   border-color: #e2e8f0;
 }
 .ryzelog-summary-box-label {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--text-3);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 4px;
+  letter-spacing: 0.04em;
+  margin-bottom: 3px;
 }
 .ryzelog-summary-box-val {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-1);
   font-family: inherit;
@@ -4540,28 +4542,23 @@ html.light .ryzelog-summary-box {
   color: var(--loss);
 }
 
-/* Trade Decision Large Buttons */
+/* Trade Decision Large Buttons (Vertical stacked layout) */
 .ryzelog-decision-grid {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin-top: 14px;
-}
-@media (max-width: 580px) {
-  .ryzelog-decision-grid {
-    grid-template-columns: 1fr;
-  }
 }
 .ryzelog-btn-take {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 14px 28px;
+  gap: 8px;
+  padding: 13px 24px;
   border-radius: 12px;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   background: linear-gradient(110deg, #FF3D00 0%, #FF006E 100%);
   color: #ffffff;
@@ -4569,6 +4566,7 @@ html.light .ryzelog-summary-box {
   cursor: pointer;
   box-shadow: 0 4px 18px rgba(255, 61, 0, 0.4);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
+  width: 100%;
 }
 .ryzelog-btn-take:hover:not(:disabled) {
   transform: translateY(-1px);
@@ -4579,15 +4577,16 @@ html.light .ryzelog-summary-box {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 14px 24px;
+  padding: 12px 20px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   background: rgba(255, 255, 255, 0.04);
   color: #FF006E;
   border: 1px solid rgba(255, 0, 110, 0.45);
   cursor: pointer;
   transition: all 0.18s ease;
+  width: 100%;
 }
 [data-theme="light"] .ryzelog-btn-cancel,
 html.light .ryzelog-btn-cancel {
