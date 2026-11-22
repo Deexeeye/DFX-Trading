@@ -12,3 +12,8 @@ Allow: /
 
 User-agent: *
 Allow: /
+Disallow: /_authenticated/
+Disallow: /auth/callback
+
+Sitemap: https://dfxtrading.vercel.app/sitemap.xml
+
