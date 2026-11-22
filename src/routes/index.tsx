@@ -31,6 +31,10 @@ export const Route = createFileRoute("/")({
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      {
+        name: "google-site-verification",
+        content: "qz2Fvn3ofcaiZfT6dyKHumdSRoTJfZXOh9GgFJ3E-nM",
+      },
     ],
   }),
   component: Landing,
