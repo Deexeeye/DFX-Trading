@@ -74,19 +74,22 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "viewport",
         content: "width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover",
       },
-      { title: "DFX Trading Journal" },
+      { title: "DFX Trading Journal — Trading Intelligence" },
       {
         name: "description",
         content:
           "DFX is the trading journal and analytics platform for traders who review their work.",
       },
-      { property: "og:title", content: "DFX Trading Journal" },
+      { property: "og:site_name", content: "DFX Trading" },
+      { property: "og:title", content: "DFX Trading Journal — Trading Intelligence" },
       {
         property: "og:description",
         content: "Journal, analyze, and improve your trading in one command center.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://dfxtrading.vercel.app/" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "DFX Trading Journal — Trading Intelligence" },
       {
         name: "google-site-verification",
         content: "qz2Fvn3ofcaiZfT6dyKHumdSRoTJfZXOh9GgFJ3E-nM",
@@ -101,6 +104,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "shortcut icon", href: "/favicon.svg" },
       { rel: "apple-touch-icon", href: "/favicon.svg" },
     ],
   }),

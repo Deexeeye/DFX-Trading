@@ -24,16 +24,31 @@ export const Route = createFileRoute("/")({
         content:
           "DFX turns every entry, exit, and instinct into a chart you can act on — journal, analyze, and improve in one command center.",
       },
-      { property: "og:title", content: "DFX — Trade with data. Not memory." },
+      { property: "og:site_name", content: "DFX Trading" },
+      { property: "og:title", content: "DFX Trading Journal — Trading Intelligence" },
       {
         property: "og:description",
         content: "Journal, analyze, and improve your trading in one command center.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://dfxtrading.vercel.app/" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "DFX Trading Journal — Trading Intelligence" },
       {
         name: "google-site-verification",
         content: "qz2Fvn3ofcaiZfT6dyKHumdSRoTJfZXOh9GgFJ3E-nM",
+      },
+    ],
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          "name": "DFX Trading",
+          "alternateName": "DFX",
+          "url": "https://dfxtrading.vercel.app/",
+        }),
       },
     ],
   }),
@@ -344,7 +359,7 @@ function Landing() {
             </div>
           </div>
           <div className="foot-bottom">
-            <span>© 2026 DFX. All rights reserved.</span>
+            <span>© 2026 DFX Trading. All rights reserved.</span>
             <span>
               <Link
                 to="/privacy-policy"
