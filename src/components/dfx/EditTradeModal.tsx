@@ -335,40 +335,20 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* Green Bookmark Icon */}
-            <div
+            {/* Green Bookmark Icon matching reference screenshot */}
+            <Bookmark size={21} style={{ color: "#10B981" }} strokeWidth={2} />
+
+            <h3
+              id="edit-trade-title"
               style={{
-                width: 34,
-                height: 34,
-                borderRadius: 9,
-                background: "rgba(16, 185, 129, 0.15)",
-                color: "#10B981",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                border: "1px solid rgba(16, 185, 129, 0.3)",
+                fontSize: 17,
+                fontWeight: 700,
+                color: "var(--text-1)",
+                margin: 0,
               }}
             >
-              <Bookmark size={18} />
-            </div>
-
-            <div>
-              <h3
-                id="edit-trade-title"
-                style={{
-                  fontSize: 17,
-                  fontWeight: 800,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                Trade Outcome &amp; Execution Review
-              </h3>
-              <p className="faint" style={{ fontSize: 12, marginTop: 1 }}>
-                {tradeTitle} · Log final results, exit metrics &amp; lessons
-              </p>
-            </div>
+              Trade Outcome &amp; Execution Review
+            </h3>
           </div>
 
           <button
@@ -394,8 +374,18 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {/* 1. OUTCOME STATUS SECTION */}
             <div>
-              <label className="edit-trade-field-label">Outcome Status</label>
-              <div className="outcome-btn-grid-row1">
+              <label
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  color: "var(--text-2)",
+                  marginBottom: 8,
+                  display: "block",
+                }}
+              >
+                Outcome Status
+              </label>
+              <div className="outcome-btn-grid">
                 <button
                   type="button"
                   className={`outcome-select-btn ${
@@ -427,9 +417,7 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
                 >
                   <span>Break Even</span>
                 </button>
-              </div>
 
-              <div className="outcome-btn-grid-row2">
                 <button
                   type="button"
                   className={`outcome-select-btn ${
@@ -455,7 +443,7 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
             {/* 2. THREE-COLUMN CLOSING ROW: EXIT PRICE | FINAL P&L ($) | CLOSING DATE & TIME */}
             <div className="edit-trade-closing-grid">
               <div>
-                <label className="edit-trade-field-label">Exit Price</label>
+                <label className="edit-trade-field-label">EXIT PRICE</label>
                 <input
                   type="number"
                   step="any"
@@ -467,7 +455,7 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
               </div>
 
               <div>
-                <label className="edit-trade-field-label">Final P&amp;L ($)</label>
+                <label className="edit-trade-field-label">FINAL P&amp;L ($)</label>
                 <input
                   type="number"
                   step="any"
@@ -488,30 +476,21 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
               </div>
 
               <div>
-                <label className="edit-trade-field-label">Closing Date &amp; Time</label>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <input
-                    type="date"
-                    className="dfx-input"
-                    value={closingDate}
-                    onChange={(e) => setClosingDate(e.target.value)}
-                    required
-                    style={{ flex: 1.4, fontSize: 12.5 }}
-                  />
-                  <input
-                    type="time"
-                    className="dfx-input"
-                    value={closingTime}
-                    onChange={(e) => setClosingTime(e.target.value)}
-                    style={{ flex: 1, fontSize: 12.5 }}
-                  />
-                </div>
+                <label className="edit-trade-field-label">CLOSING DATE &amp; TIME</label>
+                <input
+                  type="date"
+                  className="dfx-input"
+                  value={closingDate}
+                  onChange={(e) => setClosingDate(e.target.value)}
+                  required
+                  style={{ width: "100%" }}
+                />
               </div>
             </div>
 
             {/* 3. REALIZED R:R */}
-            <div>
-              <label className="edit-trade-field-label">Realized R:R</label>
+            <div style={{ maxWidth: "calc((100% - 20px) / 3)", minWidth: 140 }}>
+              <label className="edit-trade-field-label">REALIZED R:R</label>
               <input
                 type="number"
                 step="0.01"
@@ -519,14 +498,13 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
                 placeholder="3"
                 value={realizedRR}
                 onChange={(e) => setRealizedRR(e.target.value)}
-                style={{ maxWidth: 220 }}
               />
             </div>
 
             {/* 4. POST-TRADE REVIEW & LESSONS */}
             <div>
               <label className="edit-trade-field-label">
-                Post-Trade Review &amp; Lessons
+                POST-TRADE REVIEW &amp; LESSONS
               </label>
               <textarea
                 className="dfx-input"
@@ -545,36 +523,36 @@ export function EditTradeModal({ trade, onClose }: EditTradeModalProps) {
 
             {/* 5. POST-TRADE CHART SCREENSHOT (AFTER) */}
             <div>
-              <label className="edit-trade-field-label">
+              <label
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: "var(--text-2)",
+                  marginBottom: 6,
+                  display: "block",
+                }}
+              >
                 Post-Trade Chart Screenshot (After)
               </label>
 
-              {/* URL Input with Link Icon and Apply button matching screenshot */}
+              {/* URL Input with orange border and Apply button matching screenshot */}
               <div className="screenshot-url-input-wrap">
-                <div style={{ position: "relative", flex: 1 }}>
-                  <LinkIcon
-                    size={15}
-                    style={{
-                      position: "absolute",
-                      left: 12,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-3)",
-                      pointerEvents: "none",
-                    }}
-                  />
-                  <input
-                    type="url"
-                    className="dfx-input"
-                    placeholder="https://www.tradingview.com/x/... (After exit)"
-                    value={afterUrlInput}
-                    onChange={(e) => {
-                      setAfterUrlInput(e.target.value);
-                      setUrlError(null);
-                    }}
-                    style={{ paddingLeft: 34, fontSize: 12.5 }}
-                  />
-                </div>
+                <input
+                  type="url"
+                  className="dfx-input"
+                  placeholder="https://www.tradingview.com/x/... (After exit)"
+                  value={afterUrlInput}
+                  onChange={(e) => {
+                    setAfterUrlInput(e.target.value);
+                    setUrlError(null);
+                  }}
+                  style={{
+                    flex: 1,
+                    fontSize: 12.5,
+                    borderColor: "#FF3D00",
+                    boxShadow: "0 0 0 1px rgba(255, 61, 0, 0.25)",
+                  }}
+                />
 
                 <button
                   type="button"

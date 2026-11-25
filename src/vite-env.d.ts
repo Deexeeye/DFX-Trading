@@ -1,5 +1,6 @@
 /// <reference types="react" />
 /// <reference types="react-dom" />
+/// <reference types="vite/client" />
 
 // Ambient definitions for local development and IDE type checking.
 // The 'react' and 'react/jsx-runtime' module errors in the VS Code editor are
@@ -22,6 +23,16 @@ declare module "*.css" {
   export default content;
 }
 
+declare module "*.css?url" {
+  const content: string;
+  export default content;
+}
+
+declare module "*?url" {
+  const content: string;
+  export default content;
+}
+
 declare module "*.svg" {
   const content: string;
   export default content;
@@ -39,6 +50,17 @@ declare module "*.jpg" {
 
 declare module "@tanstack/react-router" {
   export function createFileRoute(path: string): (opts?: any) => any;
+  export function createRootRouteWithContext<T = any>(opts?: any): (opts?: any) => any;
+  export function createRootRoute(opts?: any): any;
+  export function createRoute(opts?: any): any;
+  export function createRouter(opts?: any): any;
+  export const HeadContent: any;
+  export const Scripts: any;
+  export interface ErrorComponentProps {
+    error: any;
+    reset: () => void;
+    info?: any;
+  }
   export const Link: any;
   export function useNavigate(): any;
   export function useParams(opts?: any): any;
@@ -211,9 +233,11 @@ declare module "@tanstack/react-query" {
   export function useQuery(opts: any): any;
   export function useMutation(opts: any): any;
   export function useQueryClient(): any;
+  export const QueryClientProvider: any;
   export class QueryClient {
     cancelQueries(filters?: any): Promise<void>;
     clear(): void;
+    invalidateQueries(filters?: any): Promise<void>;
   }
 }
 
