@@ -37,6 +37,7 @@ import {
   Globe,
 } from "lucide-react";
 import { Logo } from "./Logo";
+import { BacktestWaveformIcon } from "./backtest-live/BacktestWaveformIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveAccount, useRows, useUser } from "@/lib/data";
 import { useTheme } from "@/lib/theme";
@@ -58,6 +59,7 @@ const main = [
 const backtestedArea = [
   { to: "/backtesting", label: "Backtested Trades", icon: LayoutGrid },
   { to: "/statistics-center", label: "Statistics Center", icon: BarChart3 },
+  { to: "/backtest-live", label: "Backtest Live", icon: BacktestWaveformIcon },
 ] as const;
 
 const tools = [

@@ -16,6 +16,7 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
+import { Route as AuthenticatedBacktestLiveRouteImport } from './routes/_authenticated/backtest-live'
 import { Route as AuthenticatedBacktestingRouteImport } from './routes/_authenticated/backtesting'
 import { Route as AuthenticatedCalculatorRouteImport } from './routes/_authenticated/calculator'
 import { Route as AuthenticatedCalendarRouteImport } from './routes/_authenticated/calendar'
@@ -63,6 +64,12 @@ const AuthenticatedAnalyticsRoute = AuthenticatedAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedBacktestLiveRoute =
+  AuthenticatedBacktestLiveRouteImport.update({
+    id: '/backtest-live',
+    path: '/backtest-live',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedBacktestingRoute =
   AuthenticatedBacktestingRouteImport.update({
     id: '/backtesting',
@@ -133,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
+  '/backtest-live': typeof AuthenticatedBacktestLiveRoute
   '/backtesting': typeof AuthenticatedBacktestingRoute
   '/calculator': typeof AuthenticatedCalculatorRoute
   '/calendar': typeof AuthenticatedCalendarRoute
@@ -153,6 +161,7 @@ export interface FileRoutesByTo {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
+  '/backtest-live': typeof AuthenticatedBacktestLiveRoute
   '/backtesting': typeof AuthenticatedBacktestingRoute
   '/calculator': typeof AuthenticatedCalculatorRoute
   '/calendar': typeof AuthenticatedCalendarRoute
@@ -175,6 +184,7 @@ export interface FileRoutesById {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
+  '/_authenticated/backtest-live': typeof AuthenticatedBacktestLiveRoute
   '/_authenticated/backtesting': typeof AuthenticatedBacktestingRoute
   '/_authenticated/calculator': typeof AuthenticatedCalculatorRoute
   '/_authenticated/calendar': typeof AuthenticatedCalendarRoute
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/reset-password'
     | '/analytics'
+    | '/backtest-live'
     | '/backtesting'
     | '/calculator'
     | '/calendar'
@@ -217,6 +228,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/reset-password'
     | '/analytics'
+    | '/backtest-live'
     | '/backtesting'
     | '/calculator'
     | '/calendar'
@@ -238,6 +250,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/reset-password'
     | '/_authenticated/analytics'
+    | '/_authenticated/backtest-live'
     | '/_authenticated/backtesting'
     | '/_authenticated/calculator'
     | '/_authenticated/calendar'
@@ -310,6 +323,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AuthenticatedAnalyticsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/backtest-live': {
+      id: '/_authenticated/backtest-live'
+      path: '/backtest-live'
+      fullPath: '/backtest-live'
+      preLoaderRoute: typeof AuthenticatedBacktestLiveRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/backtesting': {
@@ -401,6 +421,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnalyticsRoute: typeof AuthenticatedAnalyticsRoute
+  AuthenticatedBacktestLiveRoute: typeof AuthenticatedBacktestLiveRoute
   AuthenticatedBacktestingRoute: typeof AuthenticatedBacktestingRoute
   AuthenticatedCalculatorRoute: typeof AuthenticatedCalculatorRoute
   AuthenticatedCalendarRoute: typeof AuthenticatedCalendarRoute
@@ -416,6 +437,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnalyticsRoute: AuthenticatedAnalyticsRoute,
+  AuthenticatedBacktestLiveRoute: AuthenticatedBacktestLiveRoute,
   AuthenticatedBacktestingRoute: AuthenticatedBacktestingRoute,
   AuthenticatedCalculatorRoute: AuthenticatedCalculatorRoute,
   AuthenticatedCalendarRoute: AuthenticatedCalendarRoute,
