@@ -46,17 +46,17 @@
 .analytics-container {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
   width: 100%;
-  padding-bottom: 48px;
+  padding-bottom: 28px;
 }
 
 /* Header Section */
 .analytics-header-card {
   background: var(--dfx-analytics-card-bg);
   border: 1px solid var(--dfx-analytics-card-border);
-  border-radius: 16px;
-  padding: 24px 28px;
+  border-radius: 14px;
+  padding: 14px 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

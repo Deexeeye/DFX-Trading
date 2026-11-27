@@ -148,7 +148,7 @@ function Dashboard() {
               <Receipt size={36} />
               <p>No trades logged yet in this date range.</p>
               <Link to="/trades" className="btn btn-ghost btn-sm">
-                Open traders
+                View Trades
               </Link>
             </div>
           )}

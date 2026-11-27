@@ -39,24 +39,24 @@
 .payouts-container {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
-  padding: 4px 0 48px;
+  padding: 4px 0 32px;
 }
 
 /* 1. Header & Navigation Tabs */
 .payouts-nav-card {
   background: var(--dfx-payout-card-bg);
   border: 1px solid var(--dfx-payout-card-border);
-  border-radius: 18px;
-  padding: 16px 20px;
+  border-radius: 14px;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
 }
 

@@ -153,6 +153,9 @@ function JournalPage() {
 
   // Delete Day handler
   const handleDeleteDay = async (id: string) => {
+    if (!window.confirm("Are you sure you want to delete this journal entry? This action cannot be undone.")) {
+      return;
+    }
     await remove.mutateAsync(id);
     setIsModalOpen(false);
     setEditingEntry(null);

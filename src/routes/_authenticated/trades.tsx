@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
+import { toast } from "sonner";
 import {
   Pencil,
   Trash2,
@@ -22,6 +23,7 @@ import {
   X,
   ExternalLink,
   ChevronDown,
+  ChevronUp,
   RotateCcw,
   Target,
   HelpCircle,
@@ -83,6 +85,7 @@ function TradesPage() {
   const [dateFilter, setDateFilter] = useState<DateFilterType>("ALL");
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
   // Sort state
   const [sort, setSort] = useState<{ k: SortKey; asc: boolean }>({
@@ -304,14 +307,14 @@ function TradesPage() {
 
       {/* SECTION D: SEARCH AND FILTERS PANEL */}
       <div className="trade-filter-panel">
-        <div className="trade-filter-row-top">
+        <div className="trade-filter-row-top" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {/* Search Box */}
-          <div style={{ position: "relative", flex: "1 1 240px", minWidth: 200 }}>
+          <div style={{ position: "relative", flex: "1 1 200px", minWidth: 180 }}>
             <Search
-              size={15}
+              size={14}
               style={{
                 position: "absolute",
-                left: 12,
+                left: 11,
                 top: "50%",
                 transform: "translateY(-50%)",
                 color: "var(--text-3)",
@@ -320,32 +323,17 @@ function TradesPage() {
             />
             <input
               className="dfx-input"
-              style={{ paddingLeft: 34, width: "100%" }}
-              placeholder="Search symbol, setup, trade #, or notes…"
+              style={{ paddingLeft: 32, width: "100%", height: 36, fontSize: 13 }}
+              placeholder="Search symbol, setup, trade #, notes…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
 
-          {/* Grade Dropdown */}
+          {/* Quick Status Dropdown */}
           <select
             className="dfx-input"
-            style={{ width: "auto", minWidth: 130 }}
-            value={selectedGrade}
-            onChange={(e) => setSelectedGrade(e.target.value)}
-          >
-            <option value="">All Grades</option>
-            <option value="A+">A+ Grade</option>
-            <option value="A">A Grade</option>
-            <option value="B">B Grade</option>
-            <option value="C">C Grade</option>
-            <option value="F">F Grade</option>
-          </select>
-
-          {/* Status Dropdown */}
-          <select
-            className="dfx-input"
-            style={{ width: "auto", minWidth: 130 }}
+            style={{ width: "auto", minWidth: 115, height: 36, fontSize: 13 }}
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
           >
@@ -356,20 +344,37 @@ function TradesPage() {
             <option value="Open">Open</option>
           </select>
 
-          {/* Pair Dropdown */}
-          <select
-            className="dfx-input"
-            style={{ width: "auto", minWidth: 130 }}
-            value={selectedPair}
-            onChange={(e) => setSelectedPair(e.target.value)}
+          {/* Progressive Disclosure: More Filters Button */}
+          <button
+            type="button"
+            className={`btn btn-xs ${showAdvancedFilters || (selectedGrade || selectedPair || dateFilter !== "ALL") ? "btn-primary" : "btn-ghost"}`}
+            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, height: 36, padding: "0 12px" }}
+            aria-expanded={showAdvancedFilters}
+            aria-label="Toggle advanced filters"
           >
-            <option value="">All Pairs</option>
-            {uniquePairs.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+            <Filter size={13} />
+            <span>Filters</span>
+            {Boolean(selectedGrade || selectedPair || dateFilter !== "ALL") && (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 17,
+                  height: 17,
+                  borderRadius: "50%",
+                  fontSize: 10,
+                  fontWeight: 800,
+                  background: "#ffffff",
+                  color: "#FF3D00",
+                }}
+              >
+                {(selectedGrade ? 1 : 0) + (selectedPair ? 1 : 0) + (dateFilter !== "ALL" ? 1 : 0)}
+              </span>
+            )}
+            {showAdvancedFilters ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
 
           {/* Reset Filters */}
           {hasActiveFilters && (
@@ -377,96 +382,133 @@ function TradesPage() {
               type="button"
               className="btn btn-ghost btn-xs"
               onClick={resetFilters}
-              style={{ display: "flex", alignItems: "center", gap: 4 }}
+              style={{ display: "flex", alignItems: "center", gap: 4, height: 36 }}
             >
               <RotateCcw size={13} /> Reset
             </button>
           )}
-        </div>
 
-        {/* Date Ranges Row with Add Trade Button on the right */}
-        <div className="trade-filter-row-dates">
-          <div className="trade-filter-dates-left">
-            <span className="faint" style={{ fontSize: 12, marginRight: 4 }}>
-              Date Range:
-            </span>
+          {/* Add Trade CTA in Filter Bar */}
+          <div style={{ marginLeft: "auto" }}>
             <button
               type="button"
-              className={`date-pill-btn ${dateFilter === "ALL" ? "active" : ""}`}
-              onClick={() => setDateFilter("ALL")}
+              className="trade-add-btn"
+              onClick={() => setEditingTrade(null)}
+              style={{ height: 36, padding: "0 14px", fontSize: 13 }}
             >
-              All Time
+              <Plus size={14} /> Add Trade
             </button>
-            <button
-              type="button"
-              className={`date-pill-btn ${dateFilter === "7D" ? "active" : ""}`}
-              onClick={() => setDateFilter("7D")}
-            >
-              Last 7 Days
-            </button>
-            <button
-              type="button"
-              className={`date-pill-btn ${dateFilter === "14D" ? "active" : ""}`}
-              onClick={() => setDateFilter("14D")}
-            >
-              Last 14 Days
-            </button>
-            <button
-              type="button"
-              className={`date-pill-btn ${dateFilter === "20D" ? "active" : ""}`}
-              onClick={() => setDateFilter("20D")}
-            >
-              Last 20 Days
-            </button>
-            <button
-              type="button"
-              className={`date-pill-btn ${dateFilter === "30D" ? "active" : ""}`}
-              onClick={() => setDateFilter("30D")}
-            >
-              Last 30 Days
-            </button>
-            <button
-              type="button"
-              className={`date-pill-btn ${dateFilter === "CUSTOM" ? "active" : ""}`}
-              onClick={() => setDateFilter("CUSTOM")}
-            >
-              Custom Range
-            </button>
-
-            {/* Custom Date Pickers when CUSTOM is active */}
-            {dateFilter === "CUSTOM" && (
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 6 }}>
-                <input
-                  type="date"
-                  className="dfx-input"
-                  style={{ padding: "4px 8px", fontSize: 12 }}
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                />
-                <span className="faint" style={{ fontSize: 12 }}>
-                  to
-                </span>
-                <input
-                  type="date"
-                  className="dfx-input"
-                  style={{ padding: "4px 8px", fontSize: 12 }}
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                />
-              </div>
-            )}
           </div>
-
-          {/* Add Trade Button on right side of Date Range card, styled in primary color */}
-          <button
-            type="button"
-            className="trade-add-btn"
-            onClick={() => setEditingTrade(null)}
-          >
-            <Plus size={15} />
-            <span>Add Trade</span>
-          </button>
         </div>
+
+        {/* Expandable Advanced Filters Row */}
+        {(showAdvancedFilters || selectedGrade || selectedPair || dateFilter !== "ALL") && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              flexWrap: "wrap",
+              paddingTop: 8,
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            {/* Grade Dropdown */}
+            <select
+              className="dfx-input"
+              style={{ width: "auto", minWidth: 115, height: 32, fontSize: 12.5 }}
+              value={selectedGrade}
+              onChange={(e) => setSelectedGrade(e.target.value)}
+            >
+              <option value="">All Grades</option>
+              <option value="A+">A+ Grade</option>
+              <option value="A">A Grade</option>
+              <option value="B">B Grade</option>
+              <option value="C">C Grade</option>
+              <option value="F">F Grade</option>
+            </select>
+
+            {/* Pair Dropdown */}
+            <select
+              className="dfx-input"
+              style={{ width: "auto", minWidth: 115, height: 32, fontSize: 12.5 }}
+              value={selectedPair}
+              onChange={(e) => setSelectedPair(e.target.value)}
+            >
+              <option value="">All Pairs</option>
+              {uniquePairs.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+
+            {/* Date Ranges Pills */}
+            <div className="trade-filter-dates-left" style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+              <span className="faint" style={{ fontSize: 11.5, marginRight: 2 }}>
+                Period:
+              </span>
+              <button
+                type="button"
+                className={`date-pill-btn ${dateFilter === "ALL" ? "active" : ""}`}
+                onClick={() => setDateFilter("ALL")}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                className={`date-pill-btn ${dateFilter === "7D" ? "active" : ""}`}
+                onClick={() => setDateFilter("7D")}
+              >
+                7D
+              </button>
+              <button
+                type="button"
+                className={`date-pill-btn ${dateFilter === "14D" ? "active" : ""}`}
+                onClick={() => setDateFilter("14D")}
+              >
+                14D
+              </button>
+              <button
+                type="button"
+                className={`date-pill-btn ${dateFilter === "30D" ? "active" : ""}`}
+                onClick={() => setDateFilter("30D")}
+              >
+                30D
+              </button>
+              <button
+                type="button"
+                className={`date-pill-btn ${dateFilter === "CUSTOM" ? "active" : ""}`}
+                onClick={() => setDateFilter("CUSTOM")}
+              >
+                Custom
+              </button>
+
+              {/* Custom Date Pickers when CUSTOM is active */}
+              {dateFilter === "CUSTOM" && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 4 }}>
+                  <input
+                    type="date"
+                    className="dfx-input"
+                    style={{ padding: "2px 6px", fontSize: 11.5, height: 28 }}
+                    value={customStartDate}
+                    onChange={(e) => setCustomStartDate(e.target.value)}
+                  />
+                  <span className="faint" style={{ fontSize: 11 }}>
+                    to
+                  </span>
+                  <input
+                    type="date"
+                    className="dfx-input"
+                    style={{ padding: "2px 6px", fontSize: 11.5, height: 28 }}
+                    value={customEndDate}
+                    onChange={(e) => setCustomEndDate(e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* SECTION E: TRADE HISTORY TABLE */}
@@ -721,7 +763,9 @@ function TradesPage() {
                                   "Are you sure you want to delete this trade permanently?",
                                 )
                               ) {
-                                removeTrade.mutate(t.id);
+                                removeTrade.mutate(t.id, {
+                                  onSuccess: () => toast.success("Trade deleted successfully"),
+                                });
                               }
                             }}
                             title="Delete Trade"
@@ -1428,8 +1472,12 @@ function TradeViewModal({
             className="btn btn-danger btn-sm"
             onClick={() => {
               if (window.confirm("Are you sure you want to delete this trade permanently?")) {
-                removeTrade.mutate(trade.id);
-                onClose();
+                removeTrade.mutate(trade.id, {
+                  onSuccess: () => {
+                    toast.success("Trade deleted successfully");
+                    onClose();
+                  },
+                });
               }
             }}
           >

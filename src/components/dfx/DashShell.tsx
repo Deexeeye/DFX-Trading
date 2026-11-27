@@ -33,6 +33,7 @@ import {
   MoreVertical,
   MoreHorizontal,
   ChevronRight,
+  ChevronLeft,
   Globe,
 } from "lucide-react";
 import { Logo } from "./Logo";
@@ -66,7 +67,17 @@ const tools = [
   { to: "/payouts", label: "Payouts", icon: CreditCard },
 ] as const;
 
-function Sidebar({ drawer, onNav }: { drawer?: boolean; onNav?: () => void }) {
+function Sidebar({
+  drawer,
+  onNav,
+  collapsed,
+  onToggleCollapse,
+}: {
+  drawer?: boolean;
+  onNav?: () => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+}) {
   const { data: me } = useUser();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -119,6 +130,7 @@ function Sidebar({ drawer, onNav }: { drawer?: boolean; onNav?: () => void }) {
       to={l.to}
       className="side-link"
       activeProps={{ className: "side-link active" }}
+      title={collapsed && !drawer ? l.label : undefined}
       onClick={() => {
         setMenuOpen(false);
         onNav?.();
@@ -132,9 +144,20 @@ function Sidebar({ drawer, onNav }: { drawer?: boolean; onNav?: () => void }) {
 
   return (
     <>
-      <aside className={drawer ? "sidebar drawer" : "sidebar"}>
+      <aside className={drawer ? "sidebar drawer" : collapsed ? "sidebar collapsed" : "sidebar"}>
         <div className="sidebar-brand-wrap">
-          <Logo size={28} />
+          <Logo size={26} />
+          {!drawer && onToggleCollapse && (
+            <button
+              type="button"
+              className="side-collapse-btn"
+              onClick={onToggleCollapse}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              <ChevronLeft size={14} />
+            </button>
+          )}
         </div>
 
         <div className="sidebar-nav-scroll">
@@ -384,6 +407,23 @@ export function DashShell({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("dfx_sidebar_collapsed") === "true";
+    }
+    return false;
+  });
+
+  const handleToggleCollapse = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      if (typeof window !== "undefined") {
+        localStorage.setItem("dfx_sidebar_collapsed", String(next));
+      }
+      return next;
+    });
+  };
+
   const { theme, toggleTheme } = useTheme();
   const date = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -392,7 +432,7 @@ export function DashShell({
   });
   return (
     <div className="dash-shell">
-      <Sidebar />
+      <Sidebar collapsed={collapsed} onToggleCollapse={handleToggleCollapse} />
       {open && (
         <>
           <div className="drawer-back" onClick={() => setOpen(false)} />

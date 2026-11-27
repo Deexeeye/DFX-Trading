@@ -361,20 +361,14 @@ export function EconomicCalendar() {
   return (
     <div className="dfx-cal-page">
       {/* ========================================================
-          1. TOP HEADER & REAL-TIME CONTROLS BAR
+          1. REAL-TIME CONTROLS BAR
           ======================================================== */}
-      <header className="dfx-cal-header-bar">
-        <div className="dfx-cal-header-title-box">
-          <div className="dfx-cal-title-row">
-            <h1 className="dfx-cal-title">Economic Calendar</h1>
-            <div className="dfx-cal-session-chip">
-              <CalendarIcon size={13} />
-              <span>Session: {currentTzInfo.fullDate}</span>
-            </div>
+      <header className="dfx-cal-header-bar" style={{ padding: "0 0 6px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div className="dfx-cal-session-chip">
+            <CalendarIcon size={13} />
+            <span>Session: {currentTzInfo.fullDate}</span>
           </div>
-          <p className="dfx-cal-subtitle">
-            Track high-impact macroeconomic events, interest rate decisions, and global economic data in real time.
-          </p>
         </div>
 
         {/* Right Action Controls: Live Clock, Sync Badge, Refresh, Sound */}
