@@ -32,15 +32,17 @@ export function Logo({
   size = 30,
   to,
   href = "https://dfxtrading.vercel.app/",
+  label = "DFX Trading",
 }: {
   size?: number;
   to?: string;
   href?: string;
+  label?: string;
 }) {
   return (
     <a href={href} className="logo" aria-label="DFX Trading">
       <LogoMark size={size} />
-      <span className="logo-word">DFX</span>
+      <span className="logo-word">{label}</span>
     </a>
   );
 }

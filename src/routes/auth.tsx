@@ -12,14 +12,14 @@ export const Route = createFileRoute("/auth")({
   validateSearch: search,
   head: () => ({
     meta: [
-      { title: "Sign in — DFX" },
+      { title: "Sign in — DFX Trading" },
       {
         name: "description",
         content:
-          "Sign in or create your DFX account to start journaling and analyzing your trades.",
+          "Sign in or create your DFX Trading account to start journaling and analyzing your trades.",
       },
-      { property: "og:title", content: "Sign in — DFX" },
-      { property: "og:description", content: "Access your DFX trading command center." },
+      { property: "og:title", content: "Sign in — DFX Trading" },
+      { property: "og:description", content: "Access your DFX Trading command center." },
     ],
   }),
   component: AuthPage,

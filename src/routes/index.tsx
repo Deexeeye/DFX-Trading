@@ -19,10 +19,12 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "DFX Trading Journal — Trading Intelligence" },
+      { name: "application-name", content: "DFX Trading" },
+      { name: "apple-mobile-web-app-title", content: "DFX Trading" },
       {
         name: "description",
         content:
-          "DFX turns every entry, exit, and instinct into a chart you can act on — journal, analyze, and improve in one command center.",
+          "DFX Trading turns every entry, exit, and instinct into a chart you can act on — journal, analyze, and improve in one command center.",
       },
       { property: "og:site_name", content: "DFX Trading" },
       { property: "og:title", content: "DFX Trading Journal — Trading Intelligence" },
@@ -32,22 +34,25 @@ export const Route = createFileRoute("/")({
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://dfxtrading.vercel.app/" },
+      { property: "og:image", content: "https://dfxtrading.vercel.app/icon-512x512.png" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "DFX Trading Journal — Trading Intelligence" },
+      { name: "twitter:image", content: "https://dfxtrading.vercel.app/icon-512x512.png" },
       {
         name: "google-site-verification",
         content: "qz2Fvn3ofcaiZfT6dyKHumdSRoTJfZXOh9GgFJ3E-nM",
       },
     ],
+    links: [{ rel: "canonical", href: "https://dfxtrading.vercel.app/" }],
     scripts: [
       {
         type: "application/ld+json",
         children: JSON.stringify({
           "@context": "https://schema.org",
           "@type": "WebSite",
-          "name": "DFX Trading",
-          "alternateName": "DFX",
-          "url": "https://dfxtrading.vercel.app/",
+          name: "DFX Trading",
+          alternateName: "DFX",
+          url: "https://dfxtrading.vercel.app/",
         }),
       },
     ],
@@ -149,7 +154,7 @@ function Landing() {
             <span className="grad">Not memory.</span>
           </h1>
           <p>
-            DFX turns every entry, exit, and instinct into a chart you can actually act on —
+            DFX Trading turns every entry, exit, and instinct into a chart you can actually act on —
             journal, analyze, and improve in one command center.
           </p>
         </div>

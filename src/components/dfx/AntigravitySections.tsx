@@ -801,7 +801,7 @@ export function AntigravityLandingSections() {
               <span className="dfx-ag-eyebrow-dot" />
               <span className="dfx-ag-eyebrow-text">Key Benefits</span>
             </div>
-            <h2 className="dfx-ag-title">Why traders choose DFX Antigravity.</h2>
+            <h2 className="dfx-ag-title">Why traders choose DFX Trading.</h2>
             <p className="dfx-ag-subtitle">Engineered specifically for disciplined traders who demand clean, structured execution.</p>
           </div>
 
