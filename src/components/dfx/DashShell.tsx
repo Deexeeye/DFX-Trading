@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { Logo } from "./Logo";
 import { BacktestWaveformIcon } from "./backtest-live/BacktestWaveformIcon";
+import { TvIconSuperchart } from "./superchart/SuperchartIcons";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveAccount, useRows, useUser } from "@/lib/data";
 import { useTheme } from "@/lib/theme";
@@ -60,6 +61,7 @@ const backtestedArea = [
   { to: "/backtesting", label: "Backtested Trades", icon: LayoutGrid },
   { to: "/statistics-center", label: "Statistics Center", icon: BarChart3 },
   { to: "/backtest-live", label: "Backtest Live", icon: BacktestWaveformIcon },
+  { to: "/dfx-superchart", label: "DFX Superchart", icon: TvIconSuperchart },
 ] as const;
 
 const tools = [

@@ -1,17 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
-import type {
-  CandleBar,
-  DataProviderId,
-  Timeframe,
-  WatchlistQuote,
-} from "@/components/dfx/backtest-live/types";
-import { resolveSymbolMeta } from "@/components/dfx/backtest-live/types";
+import type { CandleBar, DataProviderId, WatchlistQuote } from "@/components/dfx/backtest-live/types";
+import { getSuperchartSymbolInfo, type SuperchartTimeframe } from "@/components/dfx/superchart/types";
 
-export interface HistoricalFetchRequest {
+export interface SuperchartCandleRequest {
   symbol: string;
-  timeframe: Timeframe;
-  startDate?: string; // YYYY-MM-DD (or ISO)
-  endDate?: string;   // YYYY-MM-DD (or ISO)
+  timeframe: string; // Supports all 17 SuperchartTimeframe + 14 BacktestLive timeframes
+  startDate?: string;
+  endDate?: string;
   limit?: number;
   provider?: DataProviderId;
   apiKeys?: {
@@ -22,7 +17,7 @@ export interface HistoricalFetchRequest {
   };
 }
 
-export interface HistoricalFetchResponse {
+export interface SuperchartCandleResponse {
   ok: boolean;
   candles: CandleBar[];
   providerUsed: string;
@@ -32,55 +27,27 @@ export interface HistoricalFetchResponse {
   message?: string;
 }
 
-const BINANCE_INTERVAL_MAP: Partial<Record<Timeframe, string>> = {
-  "1m": "1m",
-  "3m": "3m",
-  "5m": "5m",
-  "15m": "15m",
-  "30m": "30m",
-  "1h": "1h",
-  "2h": "2h",
-  "4h": "4h",
-  D: "1d",
-  W: "1w",
-  M: "1M",
-};
+export interface MarketNewsArticle {
+  id: string;
+  title: string;
+  summary: string;
+  source: string;
+  url: string;
+  publishedAt: string;
+  sentiment?: string;
+}
 
-const TWELVE_DATA_INTERVAL_MAP: Partial<Record<Timeframe, string>> = {
-  "1m": "1min",
-  "5m": "5min",
-  "15m": "15min",
-  "30m": "30min",
-  "45m": "45min",
-  "1h": "1h",
-  "2h": "2h",
-  "4h": "4h",
-  D: "1day",
-  W: "1week",
-  M: "1month",
-};
+function normalizeTf(tf: string): SuperchartTimeframe {
+  if (tf === "D") return "1D";
+  if (tf === "W") return "1W";
+  if (tf === "M") return "1M";
+  return tf as SuperchartTimeframe;
+}
 
-const POLYGON_SPAN_MAP: Record<Timeframe, { multiplier: number; timespan: string }> = {
-  "45s": { multiplier: 45, timespan: "second" },
-  "1m": { multiplier: 1, timespan: "minute" },
-  "3m": { multiplier: 3, timespan: "minute" },
-  "5m": { multiplier: 5, timespan: "minute" },
-  "15m": { multiplier: 15, timespan: "minute" },
-  "30m": { multiplier: 30, timespan: "minute" },
-  "45m": { multiplier: 45, timespan: "minute" },
-  "1h": { multiplier: 1, timespan: "hour" },
-  "2h": { multiplier: 2, timespan: "hour" },
-  "3h": { multiplier: 3, timespan: "hour" },
-  "4h": { multiplier: 4, timespan: "hour" },
-  D: { multiplier: 1, timespan: "day" },
-  W: { multiplier: 1, timespan: "week" },
-  M: { multiplier: 1, timespan: "month" },
-};
-
-function resampleServerBars(bars: CandleBar[], targetStepSeconds: number): CandleBar[] {
+function aggregateBars(bars: CandleBar[], stepSeconds: number): CandleBar[] {
   const buckets = new Map<number, CandleBar>();
   for (const bar of bars) {
-    const bt = Math.floor(bar.time / targetStepSeconds) * targetStepSeconds;
+    const bt = Math.floor(bar.time / stepSeconds) * stepSeconds;
     const prev = buckets.get(bt);
     if (!prev) {
       buckets.set(bt, { ...bar, time: bt });
@@ -94,42 +61,99 @@ function resampleServerBars(bars: CandleBar[], targetStepSeconds: number): Candl
   return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
 }
 
-async function fetchFromBinance(
+const BINANCE_NATIVE: Partial<Record<SuperchartTimeframe, string>> = {
+  "1s": "1s",
+  "1m": "1m",
+  "3m": "3m",
+  "5m": "5m",
+  "15m": "15m",
+  "30m": "30m",
+  "1h": "1h",
+  "2h": "2h",
+  "4h": "4h",
+  "1D": "1d",
+  "1W": "1w",
+  "1M": "1M",
+};
+
+const POLYGON_SPANS: Record<SuperchartTimeframe, { multiplier: number; timespan: string }> = {
+  "1s": { multiplier: 1, timespan: "second" },
+  "5s": { multiplier: 5, timespan: "second" },
+  "15s": { multiplier: 15, timespan: "second" },
+  "30s": { multiplier: 30, timespan: "second" },
+  "1m": { multiplier: 1, timespan: "minute" },
+  "3m": { multiplier: 3, timespan: "minute" },
+  "5m": { multiplier: 5, timespan: "minute" },
+  "15m": { multiplier: 15, timespan: "minute" },
+  "30m": { multiplier: 30, timespan: "minute" },
+  "45m": { multiplier: 45, timespan: "minute" },
+  "1h": { multiplier: 1, timespan: "hour" },
+  "2h": { multiplier: 2, timespan: "hour" },
+  "3h": { multiplier: 3, timespan: "hour" },
+  "4h": { multiplier: 4, timespan: "hour" },
+  "1D": { multiplier: 1, timespan: "day" },
+  "1W": { multiplier: 1, timespan: "week" },
+  "1M": { multiplier: 1, timespan: "month" },
+};
+
+const TWELVE_DATA_SPANS: Partial<Record<SuperchartTimeframe, string>> = {
+  "1m": "1min",
+  "5m": "5min",
+  "15m": "15min",
+  "30m": "30min",
+  "45m": "45min",
+  "1h": "1h",
+  "2h": "2h",
+  "4h": "4h",
+  "1D": "1day",
+  "1W": "1week",
+  "1M": "1month",
+};
+
+async function fetchBinance(
   pair: string,
-  timeframe: Timeframe,
+  tf: SuperchartTimeframe,
   startMs: number,
   endMs: number,
   limit: number,
-): Promise<HistoricalFetchResponse> {
-  // Handle 45s using native Binance 1s klines, and 45m / 3h via clean 15m / 1h aggregation
-  let fetchInterval = BINANCE_INTERVAL_MAP[timeframe];
-  let resampleSec = 0;
+): Promise<SuperchartCandleResponse> {
+  let native = BINANCE_NATIVE[tf];
+  let aggSec = 0;
 
-  if (timeframe === "45s") {
-    fetchInterval = "1s";
-    resampleSec = 45;
-  } else if (timeframe === "45m") {
-    fetchInterval = "15m";
-    resampleSec = 2700;
-  } else if (timeframe === "3h") {
-    fetchInterval = "1h";
-    resampleSec = 10800;
+  if (tf === "5s") {
+    native = "1s";
+    aggSec = 5;
+  } else if (tf === "15s") {
+    native = "1s";
+    aggSec = 15;
+  } else if (tf === "30s") {
+    native = "1s";
+    aggSec = 30;
+  } else if (tf === "45m") {
+    native = "15m";
+    aggSec = 2700;
+  } else if (tf === "3h") {
+    native = "1h";
+    aggSec = 10800;
+  } else if ((tf as string) === "45s") {
+    native = "1s";
+    aggSec = 45;
   }
 
-  if (!fetchInterval) {
+  if (!native) {
     return {
       ok: false,
       candles: [],
       providerUsed: "Binance Public API",
       earliestAvailableDate: "2017-08-17",
-      message: `Unsupported Binance interval ${timeframe}`,
+      message: `Interval ${tf} cannot be generated from Binance klines.`,
     };
   }
 
-  const rawLimit = resampleSec === 45 ? Math.min(1000, limit * 45) : Math.min(1000, resampleSec ? limit * 3 : limit);
+  const rawLimit = aggSec && aggSec < 60 ? 1000 : Math.min(1000, aggSec ? limit * 3 : limit);
   const url = new URL("https://data-api.binance.vision/api/v3/klines");
   url.searchParams.set("symbol", pair);
-  url.searchParams.set("interval", fetchInterval);
+  url.searchParams.set("interval", native);
   url.searchParams.set("limit", String(Math.max(100, Math.min(1000, rawLimit))));
   if (Number.isFinite(startMs) && startMs > 0) url.searchParams.set("startTime", String(startMs));
   if (Number.isFinite(endMs) && endMs > 0) url.searchParams.set("endTime", String(endMs));
@@ -156,52 +180,51 @@ async function fetchFromBinance(
     volume: Number(row[5]),
   }));
 
-  if (resampleSec > 0) {
-    candles = resampleServerBars(candles, resampleSec);
+  if (aggSec > 0) {
+    candles = aggregateBars(candles, aggSec);
   }
 
   return {
     ok: true,
     candles: candles.slice(-limit),
-    providerUsed: resampleSec ? `Binance Public API (aggregated to ${timeframe})` : "Binance Public API",
+    providerUsed: aggSec ? `Binance Public API (${native} → ${tf})` : "Binance Public API",
     earliestAvailableDate: "2017-08-17",
   };
 }
 
-async function fetchFromTwelveData(
+async function fetchTwelveData(
   tdSymbol: string,
-  timeframe: Timeframe,
+  tf: SuperchartTimeframe,
   startDate: string,
   endDate: string,
   limit: number,
   apiKey: string,
-): Promise<HistoricalFetchResponse> {
-  // Twelve Data supports 1min, 5min, 15min, 30min, 45min, 1h, 2h, 4h, 1day, 1week, 1month
-  let tdInterval = TWELVE_DATA_INTERVAL_MAP[timeframe];
-  let resampleSec = 0;
-
-  if (timeframe === "45s") {
+): Promise<SuperchartCandleResponse> {
+  if (tf === "1s" || tf === "5s" || tf === "15s" || tf === "30s" || (tf as string) === "45s") {
     return {
       ok: false,
       candles: [],
       providerUsed: "Twelve Data",
       earliestAvailableDate: null,
       requiresConfiguration: true,
-      message: "45s sub-minute resolution requires Polygon.io (Massive) or imported second/tick CSV data; Twelve Data supports 1m and higher.",
+      message: `Sub-minute resolution (${tf}) is not served by Twelve Data time_series; connect Polygon.io (Massive) for second aggregates or use 1m+ intervals.`,
     };
   }
-  if (timeframe === "3m") {
-    tdInterval = "1min";
-    resampleSec = 180;
-  } else if (timeframe === "3h") {
-    tdInterval = "1h";
-    resampleSec = 10800;
+
+  let interval = TWELVE_DATA_SPANS[tf];
+  let aggSec = 0;
+  if (tf === "3m") {
+    interval = "1min";
+    aggSec = 180;
+  } else if (tf === "3h") {
+    interval = "1h";
+    aggSec = 10800;
   }
 
   const url = new URL("https://api.twelvedata.com/time_series");
   url.searchParams.set("symbol", tdSymbol);
-  url.searchParams.set("interval", tdInterval || "1day");
-  url.searchParams.set("outputsize", String(Math.min(5000, resampleSec ? limit * 3 : limit)));
+  url.searchParams.set("interval", interval || "1day");
+  url.searchParams.set("outputsize", String(Math.min(5000, aggSec ? limit * 3 : limit)));
   url.searchParams.set("order", "ASC");
   url.searchParams.set("timezone", "UTC");
   if (startDate) url.searchParams.set("start_date", startDate);
@@ -224,9 +247,8 @@ async function fetchFromTwelveData(
     .map((v: any) => {
       const dtStr = String(v.datetime);
       const iso = dtStr.includes(" ") ? dtStr.replace(" ", "T") + "Z" : dtStr + "T00:00:00Z";
-      const t = Math.floor(Date.parse(iso) / 1000);
       return {
-        time: t,
+        time: Math.floor(Date.parse(iso) / 1000),
         open: Number(v.open),
         high: Number(v.high),
         low: Number(v.low),
@@ -237,7 +259,7 @@ async function fetchFromTwelveData(
     .filter((b: CandleBar) => Number.isFinite(b.time) && Number.isFinite(b.close))
     .sort((a: CandleBar, b: CandleBar) => a.time - b.time);
 
-  if (resampleSec > 0) candles = resampleServerBars(candles, resampleSec);
+  if (aggSec > 0) candles = aggregateBars(candles, aggSec);
 
   return {
     ok: true,
@@ -247,15 +269,15 @@ async function fetchFromTwelveData(
   };
 }
 
-async function fetchFromPolygon(
+async function fetchPolygon(
   ticker: string,
-  timeframe: Timeframe,
+  tf: SuperchartTimeframe,
   startDate: string,
   endDate: string,
   limit: number,
   apiKey: string,
-): Promise<HistoricalFetchResponse> {
-  const span = POLYGON_SPAN_MAP[timeframe];
+): Promise<SuperchartCandleResponse> {
+  const span = POLYGON_SPANS[tf] ?? { multiplier: 15, timespan: "minute" };
   const from = startDate || "2000-01-01";
   const to = endDate || new Date().toISOString().slice(0, 10);
 
@@ -296,37 +318,28 @@ async function fetchFromPolygon(
   };
 }
 
-async function fetchFromAlphaVantage(
+async function fetchAlphaVantageFX(
   fromSym: string,
   toSym: string,
-  timeframe: Timeframe,
+  tf: SuperchartTimeframe,
   apiKey: string,
-): Promise<HistoricalFetchResponse> {
-  const isDailyOrHigher = timeframe === "D" || timeframe === "W" || timeframe === "M";
-  const func =
-    timeframe === "W"
-      ? "FX_WEEKLY"
-      : timeframe === "M"
-        ? "FX_MONTHLY"
-        : isDailyOrHigher
-          ? "FX_DAILY"
-          : "FX_INTRADAY";
-
-  const avIntervalMap: Partial<Record<Timeframe, string>> = {
+): Promise<SuperchartCandleResponse> {
+  const isDailyUp = tf === "1D" || tf === "1W" || tf === "1M";
+  const func = tf === "1W" ? "FX_WEEKLY" : tf === "1M" ? "FX_MONTHLY" : isDailyUp ? "FX_DAILY" : "FX_INTRADAY";
+  const avMap: Partial<Record<SuperchartTimeframe, string>> = {
     "1m": "1min",
     "5m": "5min",
     "15m": "15min",
     "30m": "30min",
     "1h": "60min",
   };
-
-  if (!isDailyOrHigher && !avIntervalMap[timeframe]) {
+  if (!isDailyUp && !avMap[tf]) {
     return {
       ok: false,
       candles: [],
       providerUsed: "Alpha Vantage",
       earliestAvailableDate: null,
-      message: `Alpha Vantage FX does not natively serve ${timeframe} interval.`,
+      message: `Alpha Vantage FX does not support ${tf} interval.`,
     };
   }
 
@@ -335,7 +348,7 @@ async function fetchFromAlphaVantage(
   url.searchParams.set("from_symbol", fromSym);
   url.searchParams.set("to_symbol", toSym);
   url.searchParams.set("outputsize", "full");
-  if (!isDailyOrHigher) url.searchParams.set("interval", avIntervalMap[timeframe]!);
+  if (!isDailyUp) url.searchParams.set("interval", avMap[tf]!);
   url.searchParams.set("apikey", apiKey);
 
   const resp = await fetch(url.toString(), { signal: AbortSignal.timeout(15000) });
@@ -347,7 +360,7 @@ async function fetchFromAlphaVantage(
       candles: [],
       providerUsed: "Alpha Vantage",
       earliestAvailableDate: null,
-      message: payload?.Note || payload?.["Error Message"] || "No Alpha Vantage time series returned.",
+      message: payload?.Note || payload?.["Error Message"] || "No Alpha Vantage series returned.",
     };
   }
 
@@ -374,10 +387,10 @@ async function fetchFromAlphaVantage(
 }
 
 export const fetchHistoricalCandles = createServerFn({ method: "POST" })
-  .validator((req: HistoricalFetchRequest) => req)
-  .handler(async ({ data }): Promise<HistoricalFetchResponse> => {
-    const meta = resolveSymbolMeta(data.symbol);
-    const timeframe = data.timeframe;
+  .validator((req: SuperchartCandleRequest) => req)
+  .handler(async ({ data }): Promise<SuperchartCandleResponse> => {
+    const meta = getSuperchartSymbolInfo(data.symbol);
+    const tf = normalizeTf(data.timeframe);
     const limit = Math.max(100, Math.min(5000, data.limit ?? 1500));
     const startDate = data.startDate ?? "2000-01-01";
     const endDate = data.endDate ?? new Date().toISOString().slice(0, 10);
@@ -390,36 +403,28 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
     const polygonKey = data.apiKeys?.polygonKey || env["POLYGON_API_KEY"];
     const avKey = data.apiKeys?.alphaVantageKey || env["ALPHA_VANTAGE_API_KEY"];
     const eodKey = data.apiKeys?.eodhdKey || env["EODHD_API_KEY"];
-
     const preferred = data.provider ?? "auto";
 
-    // 1. Polygon.io (supports 45s native + 1m..M when key is provided)
-    if ((preferred === "polygon" || (preferred === "auto" && timeframe === "45s")) && polygonKey && meta.providers?.polygon) {
-      return fetchFromPolygon(meta.providers.polygon, timeframe, startDate, endDate, limit, polygonKey);
-    }
+    const isSubMinute = tf === "1s" || tf === "5s" || tf === "15s" || tf === "30s" || data.timeframe === "45s";
 
-    // 2. Twelve Data (supports Forex/Metals/Indices/Crypto across 1m..M)
-    if ((preferred === "twelvedata" || preferred === "auto") && twelveKey && meta.providers?.twelveData) {
-      return fetchFromTwelveData(meta.providers.twelveData, timeframe, startDate, endDate, limit, twelveKey);
+    if ((preferred === "polygon" || (preferred === "auto" && isSubMinute)) && polygonKey && meta.providers.polygon) {
+      return fetchPolygon(meta.providers.polygon, tf, startDate, endDate, limit, polygonKey);
     }
-
-    // 3. Polygon fallback if configured
-    if ((preferred === "polygon" || preferred === "auto") && polygonKey && meta.providers?.polygon) {
-      return fetchFromPolygon(meta.providers.polygon, timeframe, startDate, endDate, limit, polygonKey);
+    if ((preferred === "twelvedata" || preferred === "auto") && twelveKey && meta.providers.twelveData) {
+      return fetchTwelveData(meta.providers.twelveData, tf, startDate, endDate, limit, twelveKey);
     }
-
-    // 4. Alpha Vantage FX fallback if configured
-    if ((preferred === "alphavantage" || preferred === "auto") && avKey && meta.providers?.alphaVantage) {
-      return fetchFromAlphaVantage(meta.providers.alphaVantage.from, meta.providers.alphaVantage.to, timeframe, avKey);
+    if ((preferred === "polygon" || preferred === "auto") && polygonKey && meta.providers.polygon) {
+      return fetchPolygon(meta.providers.polygon, tf, startDate, endDate, limit, polygonKey);
     }
-
-    // 5. EODHD if configured (Daily/Weekly/Monthly since 2000+)
-    if ((preferred === "eodhd" || preferred === "auto") && eodKey && meta.providers?.eodhd && (timeframe === "D" || timeframe === "W" || timeframe === "M")) {
-      const pMap = { D: "d", W: "w", M: "m" } as const;
+    if ((preferred === "alphavantage" || preferred === "auto") && avKey && meta.providers.alphaVantageFX) {
+      return fetchAlphaVantageFX(meta.providers.alphaVantageFX.from, meta.providers.alphaVantageFX.to, tf, avKey);
+    }
+    if ((preferred === "eodhd" || preferred === "auto") && eodKey && meta.providers.eodhd && (tf === "1D" || tf === "1W" || tf === "1M")) {
+      const pMap = { "1D": "d", "1W": "w", "1M": "m" } as const;
       const url = new URL(`https://eodhd.com/api/eod/${encodeURIComponent(meta.providers.eodhd)}`);
       url.searchParams.set("from", startDate);
       url.searchParams.set("to", endDate);
-      url.searchParams.set("period", pMap[timeframe]);
+      url.searchParams.set("period", pMap[tf]);
       url.searchParams.set("fmt", "json");
       url.searchParams.set("api_token", eodKey);
       const r = await fetch(url.toString(), { signal: AbortSignal.timeout(12000) });
@@ -442,21 +447,24 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
       }
     }
 
-    // 6. Built-in Official Public API: Binance Public Market Data (for BTCUSD / supported Crypto)
-    if ((preferred === "binance" || preferred === "auto") && meta.providers?.binance) {
-      return fetchFromBinance(meta.providers.binance, timeframe, startMs, endMs, limit);
+    if ((preferred === "binance" || preferred === "auto") && meta.providers.binance) {
+      return fetchBinance(meta.providers.binance, tf, startMs, endMs, limit);
     }
 
-    // No active licensed provider configured for this asset class:
-    // Explicitly report missing API key configuration instead of generating fake prices!
     return {
       ok: false,
       candles: [],
       providerUsed: "Not Connected",
-      earliestAvailableDate: meta.earliestNote,
+      earliestAvailableDate: meta.earliestVerifiedDate,
       requiresConfiguration: true,
-      supportedProviders: ["Twelve Data (TWELVE_DATA_API_KEY)", "Polygon.io (POLYGON_API_KEY)", "Alpha Vantage (ALPHA_VANTAGE_API_KEY)", "EODHD (EODHD_API_KEY)", "Local Historical CSV/JSON Upload"],
-      message: `Real historical OHLCV for ${meta.symbol} (${timeframe}) requires a connected market data provider key (Twelve Data, Polygon.io, Alpha Vantage, or EODHD) or an uploaded historical CSV/JSON file. You can switch to BTCUSD immediately for unauthenticated public Binance spot candles, configure a provider key in Feed Settings, or import your CSV back to 2000-01-01.`,
+      supportedProviders: [
+        "Twelve Data (TWELVE_DATA_API_KEY)",
+        "Polygon.io / Massive (POLYGON_API_KEY)",
+        "Alpha Vantage (ALPHA_VANTAGE_API_KEY)",
+        "EODHD (EODHD_API_KEY)",
+        "Historical CSV/JSON Import (2000–Present)",
+      ],
+      message: `Real historical OHLCV for ${meta.symbol} (${tf}) requires a connected provider API key (Twelve Data, Polygon.io, Alpha Vantage, or EODHD) or an imported historical CSV/JSON file. Switch to BTCUSD/ETHUSD/SOLUSD for immediate unauthenticated Binance public spot OHLCV data, or configure your key in Data Settings.`,
     };
   });
 
@@ -469,18 +477,18 @@ export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
     const twelveKey = data.apiKeys?.twelveDataKey || env["TWELVE_DATA_API_KEY"];
     const results: WatchlistQuote[] = [];
 
-    // Fetch public Binance 24h ticker for supported crypto pairs
-    const binanceSymbols = data.symbols
-      .map((s) => ({ s, m: resolveSymbolMeta(s) }))
-      .filter((x) => Boolean(x.m.providers?.binance));
+    const binanceSyms = data.symbols
+      .map((s) => ({ s, m: getSuperchartSymbolInfo(s) }))
+      .filter((x) => Boolean(x.m.providers.binance));
 
     const binanceMap = new Map<string, WatchlistQuote>();
     await Promise.all(
-      binanceSymbols.map(async ({ s, m }) => {
+      binanceSyms.map(async ({ s, m }) => {
         try {
-          const r = await fetch(`https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${encodeURIComponent(m.providers!.binance!)}`, {
-            signal: AbortSignal.timeout(5000),
-          });
+          const r = await fetch(
+            `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${encodeURIComponent(m.providers.binance!)}`,
+            { signal: AbortSignal.timeout(5000) },
+          );
           if (r.ok) {
             const q = (await r.json()) as any;
             binanceMap.set(s, {
@@ -493,17 +501,16 @@ export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
             });
           }
         } catch {
-          // ignore network timeout per symbol
+          // ignore per-ticker network error
         }
       }),
     );
 
-    // Batch fetch Twelve Data quotes if API key configured
     const tdMap = new Map<string, WatchlistQuote>();
     if (twelveKey) {
       const tdSyms = data.symbols
         .filter((s) => !binanceMap.has(s))
-        .map((s) => ({ s, td: resolveSymbolMeta(s).providers?.twelveData }))
+        .map((s) => ({ s, td: getSuperchartSymbolInfo(s).providers.twelveData }))
         .filter((x): x is { s: string; td: string } => Boolean(x.td));
 
       if (tdSyms.length > 0) {
@@ -529,26 +536,88 @@ export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
             }
           }
         } catch {
-          // ignore per-quote error
+          // ignore batch quote failure
         }
       }
     }
 
     for (const sym of data.symbols) {
-      if (binanceMap.has(sym)) {
-        results.push(binanceMap.get(sym)!);
-      } else if (tdMap.has(sym)) {
-        results.push(tdMap.get(sym)!);
-      } else {
-        results.push({
-          symbol: sym,
-          last: null,
-          change: null,
-          changePct: null,
-          source: "Awaiting Feed / CSV",
-        });
+      if (binanceMap.has(sym)) results.push(binanceMap.get(sym)!);
+      else if (tdMap.has(sym)) results.push(tdMap.get(sym)!);
+      else results.push({ symbol: sym, last: null, change: null, changePct: null, source: "Awaiting Feed" });
+    }
+    return results;
+  });
+
+export const fetchMarketNews = createServerFn({ method: "POST" })
+  .validator(
+    (req: { symbol: string; apiKeys?: { polygonKey?: string | undefined; alphaVantageKey?: string | undefined } }) => req,
+  )
+  .handler(async ({ data }): Promise<{ ok: boolean; articles: MarketNewsArticle[]; message?: string }> => {
+    const env = typeof process !== "undefined" ? process.env : {};
+    const polygonKey = data.apiKeys?.polygonKey || env["POLYGON_API_KEY"];
+    const avKey = data.apiKeys?.alphaVantageKey || env["ALPHA_VANTAGE_API_KEY"];
+
+    if (polygonKey) {
+      try {
+        const ticker = getSuperchartSymbolInfo(data.symbol).providers.polygon || data.symbol;
+        const r = await fetch(
+          `https://api.polygon.io/v2/reference/news?ticker=${encodeURIComponent(ticker)}&limit=15&apiKey=${encodeURIComponent(polygonKey)}`,
+          { signal: AbortSignal.timeout(8000) },
+        );
+        if (r.ok) {
+          const raw = (await r.json()) as any;
+          if (Array.isArray(raw.results)) {
+            return {
+              ok: true,
+              articles: raw.results.map((a: any) => ({
+                id: String(a.id || a.article_url),
+                title: String(a.title),
+                summary: String(a.description || ""),
+                source: String(a.publisher?.name || "Polygon News"),
+                url: String(a.article_url),
+                publishedAt: String(a.published_utc),
+              })),
+            };
+          }
+        }
+      } catch {
+        // fallback below
       }
     }
 
-    return results;
+    if (avKey) {
+      try {
+        const r = await fetch(
+          `https://www.alphavantage.co/query?function=NEWS_SENTIMENT&limit=15&apikey=${encodeURIComponent(avKey)}`,
+          { signal: AbortSignal.timeout(8000) },
+        );
+        if (r.ok) {
+          const raw = (await r.json()) as any;
+          if (Array.isArray(raw.feed)) {
+            return {
+              ok: true,
+              articles: raw.feed.map((a: any, idx: number) => ({
+                id: `${idx}-${a.url}`,
+                title: String(a.title),
+                summary: String(a.summary || ""),
+                source: String(a.source || "Alpha Vantage"),
+                url: String(a.url),
+                publishedAt: String(a.time_published),
+                sentiment: String(a.overall_sentiment_label || ""),
+              })),
+            };
+          }
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
+    return {
+      ok: false,
+      articles: [],
+      message:
+        "Live market headlines require POLYGON_API_KEY or ALPHA_VANTAGE_API_KEY configured in Data Settings or server environment variables.",
+    };
   });

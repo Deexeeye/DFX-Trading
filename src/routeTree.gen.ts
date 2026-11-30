@@ -22,6 +22,7 @@ import { Route as AuthenticatedCalculatorRouteImport } from './routes/_authentic
 import { Route as AuthenticatedCalendarRouteImport } from './routes/_authenticated/calendar'
 import { Route as AuthenticatedCouponsRouteImport } from './routes/_authenticated/coupons'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedDfxSuperchartRouteImport } from './routes/_authenticated/dfx-superchart'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedNotebookRouteImport } from './routes/_authenticated/notebook'
 import { Route as AuthenticatedPayoutsRouteImport } from './routes/_authenticated/payouts'
@@ -96,6 +97,12 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDfxSuperchartRoute =
+  AuthenticatedDfxSuperchartRouteImport.update({
+    id: '/dfx-superchart',
+    path: '/dfx-superchart',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
   id: '/journal',
   path: '/journal',
@@ -146,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof AuthenticatedCalendarRoute
   '/coupons': typeof AuthenticatedCouponsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/dfx-superchart': typeof AuthenticatedDfxSuperchartRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/notebook': typeof AuthenticatedNotebookRoute
   '/payouts': typeof AuthenticatedPayoutsRoute
@@ -167,6 +175,7 @@ export interface FileRoutesByTo {
   '/calendar': typeof AuthenticatedCalendarRoute
   '/coupons': typeof AuthenticatedCouponsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/dfx-superchart': typeof AuthenticatedDfxSuperchartRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/notebook': typeof AuthenticatedNotebookRoute
   '/payouts': typeof AuthenticatedPayoutsRoute
@@ -190,6 +199,7 @@ export interface FileRoutesById {
   '/_authenticated/calendar': typeof AuthenticatedCalendarRoute
   '/_authenticated/coupons': typeof AuthenticatedCouponsRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/dfx-superchart': typeof AuthenticatedDfxSuperchartRoute
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/notebook': typeof AuthenticatedNotebookRoute
   '/_authenticated/payouts': typeof AuthenticatedPayoutsRoute
@@ -213,6 +223,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/coupons'
     | '/dashboard'
+    | '/dfx-superchart'
     | '/journal'
     | '/notebook'
     | '/payouts'
@@ -234,6 +245,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/coupons'
     | '/dashboard'
+    | '/dfx-superchart'
     | '/journal'
     | '/notebook'
     | '/payouts'
@@ -256,6 +268,7 @@ export interface FileRouteTypes {
     | '/_authenticated/calendar'
     | '/_authenticated/coupons'
     | '/_authenticated/dashboard'
+    | '/_authenticated/dfx-superchart'
     | '/_authenticated/journal'
     | '/_authenticated/notebook'
     | '/_authenticated/payouts'
@@ -367,6 +380,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/dfx-superchart': {
+      id: '/_authenticated/dfx-superchart'
+      path: '/dfx-superchart'
+      fullPath: '/dfx-superchart'
+      preLoaderRoute: typeof AuthenticatedDfxSuperchartRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/journal': {
       id: '/_authenticated/journal'
       path: '/journal'
@@ -427,6 +447,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCalendarRoute: typeof AuthenticatedCalendarRoute
   AuthenticatedCouponsRoute: typeof AuthenticatedCouponsRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedDfxSuperchartRoute: typeof AuthenticatedDfxSuperchartRoute
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
   AuthenticatedNotebookRoute: typeof AuthenticatedNotebookRoute
   AuthenticatedPayoutsRoute: typeof AuthenticatedPayoutsRoute
@@ -443,6 +464,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCalendarRoute: AuthenticatedCalendarRoute,
   AuthenticatedCouponsRoute: AuthenticatedCouponsRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedDfxSuperchartRoute: AuthenticatedDfxSuperchartRoute,
   AuthenticatedJournalRoute: AuthenticatedJournalRoute,
   AuthenticatedNotebookRoute: AuthenticatedNotebookRoute,
   AuthenticatedPayoutsRoute: AuthenticatedPayoutsRoute,
