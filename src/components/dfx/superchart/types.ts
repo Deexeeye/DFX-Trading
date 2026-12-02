@@ -94,12 +94,26 @@ export interface SuperchartSymbolInfo {
   earliestNote: string;
   sessionHours: string;
   providers: {
+    oanda?: string;
     binance?: string;
     twelveData?: string;
     polygon?: string;
     alphaVantageFX?: { from: string; to: string };
     eodhd?: string;
   };
+}
+
+export interface DiscoveredOandaInstrument {
+  symbol: string;
+  instrument: string;
+  displayName: string;
+  type: "CURRENCY" | "METAL" | "CFD" | string;
+  category: Exclude<AssetCategory, "All">;
+  pipLocation: number;
+  pipSize: number;
+  decimals: number;
+  tradeUnitsPrecision?: number;
+  minimumTradeSize?: string;
 }
 
 export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
@@ -146,14 +160,15 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     symbol: "XAUUSD",
     description: "Gold Spot / US Dollar",
     category: "Metals",
-    exchange: "OTC / FX",
+    exchange: "OANDA / FX",
     decimals: 2,
     pipSize: 0.1,
     contractSize: 100,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / Polygon / Alpha Vantage / EODHD key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (XAU_USD) or configured provider/CSV; verified earliest bar date shown on load.",
     sessionHours: "Sun 22:00 – Fri 22:00 UTC",
     providers: {
+      oanda: "XAU_USD",
       twelveData: "XAU/USD",
       polygon: "C:XAUUSD",
       alphaVantageFX: { from: "XAU", to: "USD" },
@@ -164,14 +179,15 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     symbol: "XAGUSD",
     description: "Silver Spot / US Dollar",
     category: "Metals",
-    exchange: "OTC / FX",
-    decimals: 3,
-    pipSize: 0.01,
+    exchange: "OANDA / FX",
+    decimals: 4,
+    pipSize: 0.0001,
     contractSize: 5000,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires API key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (XAG_USD) or configured provider/CSV; verified earliest bar date shown on load.",
     sessionHours: "Sun 22:00 – Fri 22:00 UTC",
     providers: {
+      oanda: "XAG_USD",
       twelveData: "XAG/USD",
       polygon: "C:XAGUSD",
       alphaVantageFX: { from: "XAG", to: "USD" },
@@ -182,14 +198,15 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     symbol: "EURUSD",
     description: "Euro / US Dollar",
     category: "Forex",
-    exchange: "FX",
+    exchange: "OANDA / FX",
     decimals: 5,
     pipSize: 0.0001,
     contractSize: 100000,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / Polygon / Alpha Vantage / EODHD key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (EUR_USD) or configured provider/CSV.",
     sessionHours: "Sun 22:00 – Fri 22:00 UTC",
     providers: {
+      oanda: "EUR_USD",
       twelveData: "EUR/USD",
       polygon: "C:EURUSD",
       alphaVantageFX: { from: "EUR", to: "USD" },
@@ -200,14 +217,15 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     symbol: "GBPUSD",
     description: "British Pound / US Dollar",
     category: "Forex",
-    exchange: "FX",
+    exchange: "OANDA / FX",
     decimals: 5,
     pipSize: 0.0001,
     contractSize: 100000,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires API key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (GBP_USD) or configured provider/CSV.",
     sessionHours: "Sun 22:00 – Fri 22:00 UTC",
     providers: {
+      oanda: "GBP_USD",
       twelveData: "GBP/USD",
       polygon: "C:GBPUSD",
       alphaVantageFX: { from: "GBP", to: "USD" },
@@ -218,14 +236,15 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     symbol: "USDJPY",
     description: "US Dollar / Japanese Yen",
     category: "Forex",
-    exchange: "FX",
+    exchange: "OANDA / FX",
     decimals: 3,
     pipSize: 0.01,
     contractSize: 100000,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires API key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (USD_JPY) or configured provider/CSV.",
     sessionHours: "Sun 22:00 – Fri 22:00 UTC",
     providers: {
+      oanda: "USD_JPY",
       twelveData: "USD/JPY",
       polygon: "C:USDJPY",
       alphaVantageFX: { from: "USD", to: "JPY" },
@@ -236,14 +255,15 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     symbol: "USDCHF",
     description: "US Dollar / Swiss Franc",
     category: "Forex",
-    exchange: "FX",
+    exchange: "OANDA / FX",
     decimals: 5,
     pipSize: 0.0001,
     contractSize: 100000,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires API key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (USD_CHF) or configured provider/CSV.",
     sessionHours: "Sun 22:00 – Fri 22:00 UTC",
     providers: {
+      oanda: "USD_CHF",
       twelveData: "USD/CHF",
       polygon: "C:USDCHF",
       alphaVantageFX: { from: "USD", to: "CHF" },
@@ -254,18 +274,114 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     symbol: "AUDUSD",
     description: "Australian Dollar / US Dollar",
     category: "Forex",
-    exchange: "FX",
+    exchange: "OANDA / FX",
     decimals: 5,
     pipSize: 0.0001,
     contractSize: 100000,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires API key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (AUD_USD) or configured provider/CSV.",
     sessionHours: "Sun 22:00 – Fri 22:00 UTC",
     providers: {
+      oanda: "AUD_USD",
       twelveData: "AUD/USD",
       polygon: "C:AUDUSD",
       alphaVantageFX: { from: "AUD", to: "USD" },
       eodhd: "AUDUSD.FOREX",
+    },
+  },
+  {
+    symbol: "NZDUSD",
+    description: "New Zealand Dollar / US Dollar",
+    category: "Forex",
+    exchange: "OANDA / FX",
+    decimals: 5,
+    pipSize: 0.0001,
+    contractSize: 100000,
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (NZD_USD) or configured provider/CSV.",
+    sessionHours: "Sun 22:00 – Fri 22:00 UTC",
+    providers: {
+      oanda: "NZD_USD",
+      twelveData: "NZD/USD",
+      polygon: "C:NZDUSD",
+      alphaVantageFX: { from: "NZD", to: "USD" },
+      eodhd: "NZDUSD.FOREX",
+    },
+  },
+  {
+    symbol: "USDCAD",
+    description: "US Dollar / Canadian Dollar",
+    category: "Forex",
+    exchange: "OANDA / FX",
+    decimals: 5,
+    pipSize: 0.0001,
+    contractSize: 100000,
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (USD_CAD) or configured provider/CSV.",
+    sessionHours: "Sun 22:00 – Fri 22:00 UTC",
+    providers: {
+      oanda: "USD_CAD",
+      twelveData: "USD/CAD",
+      polygon: "C:USDCAD",
+      alphaVantageFX: { from: "USD", to: "CAD" },
+      eodhd: "USDCAD.FOREX",
+    },
+  },
+  {
+    symbol: "EURJPY",
+    description: "Euro / Japanese Yen",
+    category: "Forex",
+    exchange: "OANDA / FX",
+    decimals: 3,
+    pipSize: 0.01,
+    contractSize: 100000,
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (EUR_JPY) or configured provider/CSV.",
+    sessionHours: "Sun 22:00 – Fri 22:00 UTC",
+    providers: {
+      oanda: "EUR_JPY",
+      twelveData: "EUR/JPY",
+      polygon: "C:EURJPY",
+      alphaVantageFX: { from: "EUR", to: "JPY" },
+      eodhd: "EURJPY.FOREX",
+    },
+  },
+  {
+    symbol: "GBPJPY",
+    description: "British Pound / Japanese Yen",
+    category: "Forex",
+    exchange: "OANDA / FX",
+    decimals: 3,
+    pipSize: 0.01,
+    contractSize: 100000,
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (GBP_JPY) or configured provider/CSV.",
+    sessionHours: "Sun 22:00 – Fri 22:00 UTC",
+    providers: {
+      oanda: "GBP_JPY",
+      twelveData: "GBP/JPY",
+      polygon: "C:GBPJPY",
+      alphaVantageFX: { from: "GBP", to: "JPY" },
+      eodhd: "GBPJPY.FOREX",
+    },
+  },
+  {
+    symbol: "EURGBP",
+    description: "Euro / British Pound",
+    category: "Forex",
+    exchange: "OANDA / FX",
+    decimals: 5,
+    pipSize: 0.0001,
+    contractSize: 100000,
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "OANDA V20 (EUR_GBP) or configured provider/CSV.",
+    sessionHours: "Sun 22:00 – Fri 22:00 UTC",
+    providers: {
+      oanda: "EUR_GBP",
+      twelveData: "EUR/GBP",
+      polygon: "C:EURGBP",
+      alphaVantageFX: { from: "EUR", to: "GBP" },
+      eodhd: "EURGBP.FOREX",
     },
   },
   {
@@ -276,8 +392,8 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     decimals: 3,
     pipSize: 0.01,
     contractSize: 1000,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / EODHD key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "Requires Twelve Data / EODHD key, OANDA CFD (if supported), or CSV.",
     sessionHours: "Mon–Fri",
     providers: { twelveData: "DXY", eodhd: "DXY.INDX" },
   },
@@ -289,10 +405,10 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     decimals: 2,
     pipSize: 1,
     contractSize: 20,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / Polygon / EODHD key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "Requires Twelve Data / Polygon / EODHD / OANDA CFD (if enabled on account) or CSV.",
     sessionHours: "09:30–16:00 ET / Futures extended",
-    providers: { twelveData: "NDX", polygon: "I:NDX", eodhd: "NDX.INDX" },
+    providers: { oanda: "NAS100_USD", twelveData: "NDX", polygon: "I:NDX", eodhd: "NDX.INDX" },
   },
   {
     symbol: "US30",
@@ -302,10 +418,10 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     decimals: 2,
     pipSize: 1,
     contractSize: 10,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / Polygon / EODHD key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "Requires Twelve Data / Polygon / EODHD / OANDA CFD (if enabled on account) or CSV.",
     sessionHours: "09:30–16:00 ET",
-    providers: { twelveData: "DJI", polygon: "I:DJI", eodhd: "DJI.INDX" },
+    providers: { oanda: "US30_USD", twelveData: "DJI", polygon: "I:DJI", eodhd: "DJI.INDX" },
   },
   {
     symbol: "SPX500",
@@ -315,10 +431,10 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     decimals: 2,
     pipSize: 0.25,
     contractSize: 50,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / Polygon / EODHD key or CSV).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "Requires Twelve Data / Polygon / EODHD / OANDA CFD (if enabled on account) or CSV.",
     sessionHours: "09:30–16:00 ET",
-    providers: { twelveData: "SPX", polygon: "I:SPX", eodhd: "GSPC.INDX" },
+    providers: { oanda: "SPX500_USD", twelveData: "SPX", polygon: "I:SPX", eodhd: "GSPC.INDX" },
   },
   {
     symbol: "AAPL",
@@ -328,8 +444,8 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     decimals: 2,
     pipSize: 0.01,
     contractSize: 1,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / Polygon / EODHD Stocks API key).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "Requires Twelve Data / Polygon / EODHD Stocks API key.",
     sessionHours: "09:30–16:00 ET",
     providers: { twelveData: "AAPL", polygon: "AAPL", eodhd: "AAPL.US" },
   },
@@ -341,8 +457,8 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
     decimals: 2,
     pipSize: 0.01,
     contractSize: 1,
-    earliestVerifiedDate: "2000-01-01",
-    earliestNote: "2000-01-01 (requires Twelve Data / Polygon / EODHD Stocks API key).",
+    earliestVerifiedDate: "Verify on load",
+    earliestNote: "Requires Twelve Data / Polygon / EODHD Stocks API key.",
     sessionHours: "09:30–16:00 ET",
     providers: { twelveData: "NVDA", polygon: "NVDA", eodhd: "NVDA.US" },
   },
@@ -374,24 +490,31 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
   },
 ];
 
+export function normalizeCanonicalSymbol(sym: string): string {
+  return sym.trim().toUpperCase().replace(/[/_\s-]/g, "");
+}
+
 export function getSuperchartSymbolInfo(sym: string): SuperchartSymbolInfo {
-  const clean = sym.trim().toUpperCase();
+  const clean = normalizeCanonicalSymbol(sym);
   const found = SUPERCHART_CATALOG.find((x) => x.symbol === clean);
   if (found) return found;
   const isJpy = clean.endsWith("JPY");
   const isCrypto = /BTC|ETH|SOL|BNB|XRP|ADA|DOGE/.test(clean);
+  const isSixAlphaFx = /^[A-Z]{6}$/.test(clean) && !isCrypto;
+  const oandaGuess = isSixAlphaFx ? `${clean.slice(0, 3)}_${clean.slice(3)}` : clean.includes("_") ? clean : undefined;
   return {
-    symbol: clean || "BTCUSD",
+    symbol: clean || "EURUSD",
     description: clean || "Custom Symbol",
     category: isCrypto ? "Crypto" : "Forex",
-    exchange: isCrypto ? "BINANCE" : "CUSTOM",
+    exchange: isCrypto ? "BINANCE" : oandaGuess ? "OANDA / CUSTOM" : "CUSTOM",
     decimals: isJpy ? 3 : isCrypto ? 2 : 5,
     pipSize: isJpy ? 0.01 : isCrypto ? 1 : 0.0001,
     contractSize: isCrypto ? 1 : 100000,
-    earliestVerifiedDate: isCrypto ? "2017-08-17" : "Provider dependent",
-    earliestNote: "Depends on selected provider or uploaded CSV.",
+    earliestVerifiedDate: isCrypto ? "2017-08-17" : "Verify on load",
+    earliestNote: "Verified range depends on connected provider or uploaded CSV.",
     sessionHours: isCrypto ? "24/7" : "Market hours",
     providers: {
+      ...(oandaGuess ? { oanda: oandaGuess } : {}),
       ...(isCrypto ? { binance: clean.endsWith("USDT") ? clean : `${clean.replace(/USD$/, "")}USDT` } : {}),
       twelveData: clean,
       polygon: isCrypto ? `X:${clean}` : clean,

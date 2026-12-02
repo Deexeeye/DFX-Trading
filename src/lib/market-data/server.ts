@@ -1,6 +1,19 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { CandleBar, DataProviderId, WatchlistQuote } from "@/components/dfx/backtest-live/types";
-import { getSuperchartSymbolInfo, type SuperchartTimeframe } from "@/components/dfx/superchart/types";
+import {
+  getSuperchartSymbolInfo,
+  type DiscoveredOandaInstrument,
+  type SuperchartTimeframe,
+} from "@/components/dfx/superchart/types";
+import {
+  discoverOandaInstruments,
+  fetchOandaHistoricalCandles,
+  fetchOandaPricingSnapshot,
+  getOandaAccountStatus,
+  getOandaCredentials,
+  resolveOandaInstrumentName,
+  type OandaHealthStatus,
+} from "./oanda.server";
 
 export interface SuperchartCandleRequest {
   symbol: string;
@@ -391,12 +404,14 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SuperchartCandleResponse> => {
     const meta = getSuperchartSymbolInfo(data.symbol);
     const tf = normalizeTf(data.timeframe);
-    const limit = Math.max(100, Math.min(5000, data.limit ?? 1500));
+    const limit = Math.max(100, Math.min(25000, data.limit ?? 1500));
     const startDate = data.startDate ?? "2000-01-01";
     const endDate = data.endDate ?? new Date().toISOString().slice(0, 10);
 
-    const startMs = Date.parse(`${startDate}T00:00:00Z`);
-    const endMs = Date.parse(`${endDate}T23:59:59Z`);
+    const parseMs = (raw: string, endOfDay: boolean) =>
+      Date.parse(raw.includes("T") ? raw : `${raw}T${endOfDay ? "23:59:59Z" : "00:00:00Z"}`);
+    const startMs = parseMs(startDate, false);
+    const endMs = parseMs(endDate, true);
 
     const env = typeof process !== "undefined" ? process.env : {};
     const twelveKey = data.apiKeys?.twelveDataKey || env["TWELVE_DATA_API_KEY"];
@@ -406,6 +421,38 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
     const preferred = data.provider ?? "auto";
 
     const isSubMinute = tf === "1s" || tf === "5s" || tf === "15s" || tf === "30s" || data.timeframe === "45s";
+
+    // Route OANDA explicitly selected OR Auto-routed for FX/Metals/OANDA instruments when configured
+    const oandaCreds = await getOandaCredentials();
+    let oandaDisabledNote: string | null = null;
+    const oandaCandidate = resolveOandaInstrumentName(meta.symbol);
+    if (preferred === "oanda" || (preferred === "auto" && !meta.providers.binance && Boolean(oandaCandidate))) {
+      if (oandaCreds) {
+        const oandaRes = await fetchOandaHistoricalCandles({
+          symbol: meta.symbol,
+          timeframe: tf,
+          ...(data.startDate ? { startDate: data.startDate } : {}),
+          ...(data.endDate ? { endDate: data.endDate } : {}),
+          limit,
+        });
+        if (oandaRes.ok || preferred === "oanda") {
+          return oandaRes;
+        }
+        if (oandaRes.message?.includes("authentication failed")) {
+          return oandaRes;
+        }
+        oandaDisabledNote = oandaRes.message ?? null;
+      } else if (preferred === "oanda") {
+        return {
+          ok: false,
+          candles: [],
+          providerUsed: "OANDA (Not Configured)",
+          earliestAvailableDate: null,
+          requiresConfiguration: true,
+          message: "OANDA_API_TOKEN and OANDA_ACCOUNT_ID are not configured in server environment variables.",
+        };
+      }
+    }
 
     if ((preferred === "polygon" || (preferred === "auto" && isSubMinute)) && polygonKey && meta.providers.polygon) {
       return fetchPolygon(meta.providers.polygon, tf, startDate, endDate, limit, polygonKey);
@@ -455,16 +502,19 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
       ok: false,
       candles: [],
       providerUsed: "Not Connected",
-      earliestAvailableDate: meta.earliestVerifiedDate,
+      earliestAvailableDate: null,
       requiresConfiguration: true,
       supportedProviders: [
+        "OANDA V20 Demo/Live (OANDA_API_TOKEN & OANDA_ACCOUNT_ID on server)",
         "Twelve Data (TWELVE_DATA_API_KEY)",
         "Polygon.io / Massive (POLYGON_API_KEY)",
         "Alpha Vantage (ALPHA_VANTAGE_API_KEY)",
         "EODHD (EODHD_API_KEY)",
-        "Historical CSV/JSON Import (2000–Present)",
+        "Historical CSV/JSON Import",
       ],
-      message: `Real historical OHLCV for ${meta.symbol} (${tf}) requires a connected provider API key (Twelve Data, Polygon.io, Alpha Vantage, or EODHD) or an imported historical CSV/JSON file. Switch to BTCUSD/ETHUSD/SOLUSD for immediate unauthenticated Binance public spot OHLCV data, or configure your key in Data Settings.`,
+      message:
+        (oandaDisabledNote ? `${oandaDisabledNote} ` : "") +
+        `Connect Twelve Data, Polygon.io, Alpha Vantage, EODHD, or upload a CSV/JSON file for ${meta.symbol} (${tf}).`,
     };
   });
 
@@ -541,13 +591,54 @@ export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
       }
     }
 
+    const nonBinanceSyms = data.symbols.filter((s) => !binanceMap.has(s));
+    const oandaMap = new Map<string, WatchlistQuote>();
+    if (nonBinanceSyms.length > 0) {
+      const oandaQuotes = await fetchOandaPricingSnapshot(nonBinanceSyms).catch(() => []);
+      for (const oq of oandaQuotes) {
+        if (oq.last !== null) oandaMap.set(oq.symbol, oq);
+      }
+    }
+
     for (const sym of data.symbols) {
       if (binanceMap.has(sym)) results.push(binanceMap.get(sym)!);
+      else if (oandaMap.has(sym)) results.push(oandaMap.get(sym)!);
       else if (tdMap.has(sym)) results.push(tdMap.get(sym)!);
       else results.push({ symbol: sym, last: null, change: null, changePct: null, source: "Awaiting Feed" });
     }
     return results;
   });
+
+export const fetchOandaAccountInfo = createServerFn({ method: "GET" }).handler(
+  async (): Promise<OandaHealthStatus> => getOandaAccountStatus(),
+);
+
+export const fetchOandaInstrumentsList = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{
+    ok: boolean;
+    instruments: DiscoveredOandaInstrument[];
+    error?: string;
+  }> => {
+    const creds = await getOandaCredentials();
+    if (!creds) {
+      return {
+        ok: false,
+        instruments: [],
+        error: "OANDA server credentials not configured.",
+      };
+    }
+    try {
+      const instruments = await discoverOandaInstruments();
+      return { ok: true, instruments };
+    } catch (err) {
+      return {
+        ok: false,
+        instruments: [],
+        error: err instanceof Error ? err.message : "Failed to load OANDA instruments.",
+      };
+    }
+  },
+);
 
 export const fetchMarketNews = createServerFn({ method: "POST" })
   .validator(

@@ -30,6 +30,10 @@ import { Route as AuthenticatedPortfolioRouteImport } from './routes/_authentica
 import { Route as AuthenticatedStatisticsCenterRouteImport } from './routes/_authenticated/statistics-center'
 import { Route as AuthenticatedTradesRouteImport } from './routes/_authenticated/trades'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as ApiOandaCandlesRouteImport } from './routes/api.oanda.candles'
+import { Route as ApiOandaHealthRouteImport } from './routes/api.oanda.health'
+import { Route as ApiOandaInstrumentsRouteImport } from './routes/api.oanda.instruments'
+import { Route as ApiOandaStreamRouteImport } from './routes/api.oanda.stream'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -139,6 +143,26 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/callback',
   getParentRoute: () => AuthRoute,
 } as any)
+const ApiOandaCandlesRoute = ApiOandaCandlesRouteImport.update({
+  id: '/api/oanda/candles',
+  path: '/api/oanda/candles',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOandaHealthRoute = ApiOandaHealthRouteImport.update({
+  id: '/api/oanda/health',
+  path: '/api/oanda/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOandaInstrumentsRoute = ApiOandaInstrumentsRouteImport.update({
+  id: '/api/oanda/instruments',
+  path: '/api/oanda/instruments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOandaStreamRoute = ApiOandaStreamRouteImport.update({
+  id: '/api/oanda/stream',
+  path: '/api/oanda/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -161,6 +185,10 @@ export interface FileRoutesByFullPath {
   '/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/api/oanda/candles': typeof ApiOandaCandlesRoute
+  '/api/oanda/health': typeof ApiOandaHealthRoute
+  '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
+  '/api/oanda/stream': typeof ApiOandaStreamRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -183,6 +211,10 @@ export interface FileRoutesByTo {
   '/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/api/oanda/candles': typeof ApiOandaCandlesRoute
+  '/api/oanda/health': typeof ApiOandaHealthRoute
+  '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
+  '/api/oanda/stream': typeof ApiOandaStreamRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -207,6 +239,10 @@ export interface FileRoutesById {
   '/_authenticated/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/_authenticated/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/api/oanda/candles': typeof ApiOandaCandlesRoute
+  '/api/oanda/health': typeof ApiOandaHealthRoute
+  '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
+  '/api/oanda/stream': typeof ApiOandaStreamRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -231,6 +267,10 @@ export interface FileRouteTypes {
     | '/statistics-center'
     | '/trades'
     | '/auth/callback'
+    | '/api/oanda/candles'
+    | '/api/oanda/health'
+    | '/api/oanda/instruments'
+    | '/api/oanda/stream'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -253,6 +293,10 @@ export interface FileRouteTypes {
     | '/statistics-center'
     | '/trades'
     | '/auth/callback'
+    | '/api/oanda/candles'
+    | '/api/oanda/health'
+    | '/api/oanda/instruments'
+    | '/api/oanda/stream'
   id:
     | '__root__'
     | '/'
@@ -276,6 +320,10 @@ export interface FileRouteTypes {
     | '/_authenticated/statistics-center'
     | '/_authenticated/trades'
     | '/auth/callback'
+    | '/api/oanda/candles'
+    | '/api/oanda/health'
+    | '/api/oanda/instruments'
+    | '/api/oanda/stream'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -285,6 +333,10 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiOandaCandlesRoute: typeof ApiOandaCandlesRoute
+  ApiOandaHealthRoute: typeof ApiOandaHealthRoute
+  ApiOandaInstrumentsRoute: typeof ApiOandaInstrumentsRoute
+  ApiOandaStreamRoute: typeof ApiOandaStreamRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -436,6 +488,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/api/oanda/candles': {
+      id: '/api/oanda/candles'
+      path: '/api/oanda/candles'
+      fullPath: '/api/oanda/candles'
+      preLoaderRoute: typeof ApiOandaCandlesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oanda/health': {
+      id: '/api/oanda/health'
+      path: '/api/oanda/health'
+      fullPath: '/api/oanda/health'
+      preLoaderRoute: typeof ApiOandaHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oanda/instruments': {
+      id: '/api/oanda/instruments'
+      path: '/api/oanda/instruments'
+      fullPath: '/api/oanda/instruments'
+      preLoaderRoute: typeof ApiOandaInstrumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oanda/stream': {
+      id: '/api/oanda/stream'
+      path: '/api/oanda/stream'
+      fullPath: '/api/oanda/stream'
+      preLoaderRoute: typeof ApiOandaStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -493,6 +573,10 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiOandaCandlesRoute: ApiOandaCandlesRoute,
+  ApiOandaHealthRoute: ApiOandaHealthRoute,
+  ApiOandaInstrumentsRoute: ApiOandaInstrumentsRoute,
+  ApiOandaStreamRoute: ApiOandaStreamRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

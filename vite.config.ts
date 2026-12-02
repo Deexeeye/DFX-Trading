@@ -5,6 +5,20 @@
 //     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import type { Plugin } from "vite";
+
+function oandaWebSocketPlugin(): Plugin {
+  return {
+    name: "dfx:oanda-ws-bridge",
+    configureServer(server) {
+      if (!server.httpServer) return;
+      void server.ssrLoadModule("/src/lib/market-data/oanda-ws-hub.ts").then((mod) => {
+        const attach = mod["attachOandaWsServer"] as ((srv: unknown) => void) | undefined;
+        if (attach && server.httpServer) attach(server.httpServer);
+      });
+    },
+  };
+}
 
 export default defineConfig({
   nitro: process.env["VERCEL"] ? { preset: "vercel" } : false,
@@ -13,4 +27,5 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  plugins: [oandaWebSocketPlugin()],
 });

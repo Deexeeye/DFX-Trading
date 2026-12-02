@@ -62,6 +62,7 @@ export interface WatchlistSymbolMeta {
   badgeCode: string;
   badgeColor: string;
   providers?: {
+    oanda?: string;
     binance?: string;
     twelveData?: string;
     polygon?: string;
@@ -94,6 +95,7 @@ export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
     badgeCode: "EU",
     badgeColor: "#2563eb",
     providers: {
+      oanda: "EUR_USD",
       twelveData: "EUR/USD",
       polygon: "C:EURUSD",
       alphaVantage: { from: "EUR", to: "USD" },
@@ -107,10 +109,11 @@ export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
     decimals: 5,
     pipSize: 0.0001,
     contractSize: 100000,
-    earliestNote: "2000-01-01 (via configured data provider or CSV)",
+    earliestNote: "OANDA Demo Practice or configured provider / CSV",
     badgeCode: "GU",
     badgeColor: "#dc2626",
     providers: {
+      oanda: "GBP_USD",
       twelveData: "GBP/USD",
       polygon: "C:GBPUSD",
       alphaVantage: { from: "GBP", to: "USD" },
@@ -124,10 +127,11 @@ export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
     decimals: 2,
     pipSize: 0.1,
     contractSize: 100,
-    earliestNote: "2000-01-01 (via configured data provider or CSV)",
+    earliestNote: "OANDA Demo Practice or configured provider / CSV",
     badgeCode: "AU",
     badgeColor: "#d97706",
     providers: {
+      oanda: "XAU_USD",
       twelveData: "XAU/USD",
       polygon: "C:XAUUSD",
       alphaVantage: { from: "XAU", to: "USD" },
@@ -141,10 +145,11 @@ export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
     decimals: 5,
     pipSize: 0.0001,
     contractSize: 100000,
-    earliestNote: "2000-01-01 (via configured data provider or CSV)",
+    earliestNote: "OANDA Demo Practice or configured provider / CSV",
     badgeCode: "UC",
     badgeColor: "#ef4444",
     providers: {
+      oanda: "USD_CHF",
       twelveData: "USD/CHF",
       polygon: "C:USDCHF",
       alphaVantage: { from: "USD", to: "CHF" },
@@ -158,10 +163,11 @@ export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
     decimals: 3,
     pipSize: 0.01,
     contractSize: 100000,
-    earliestNote: "2000-01-01 (via configured data provider or CSV)",
+    earliestNote: "OANDA Demo Practice or configured provider / CSV",
     badgeCode: "UJ",
     badgeColor: "#0284c7",
     providers: {
+      oanda: "USD_JPY",
       twelveData: "USD/JPY",
       polygon: "C:USDJPY",
       alphaVantage: { from: "USD", to: "JPY" },
@@ -391,7 +397,7 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   timezone: "UTC+3",
 };
 
-export type DataProviderId = "auto" | "binance" | "twelvedata" | "polygon" | "alphavantage" | "eodhd" | "csv";
+export type DataProviderId = "auto" | "oanda" | "binance" | "twelvedata" | "polygon" | "alphavantage" | "eodhd" | "csv";
 
 export interface ProviderConfig {
   preferredProvider: DataProviderId;

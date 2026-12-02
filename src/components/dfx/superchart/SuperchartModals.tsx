@@ -8,7 +8,9 @@ import {
   SUPERCHART_CATALOG,
   SUPERCHART_TIMEFRAMES,
   getSuperchartSymbolInfo,
+  normalizeCanonicalSymbol,
   type AssetCategory,
+  type DiscoveredOandaInstrument,
   type IndicatorTemplate,
   type SuperchartAlert,
   type SuperchartIndicatorInstance,
@@ -22,6 +24,8 @@ export function SymbolSearchModal(props: {
   currentSymbol: string;
   recentSymbols: string[];
   compareSymbols: string[];
+  discoveredOanda?: DiscoveredOandaInstrument[];
+  oandaAuthenticated?: boolean;
   onClose: () => void;
   onSelectSymbol: (sym: string) => void;
   onToggleCompare: (sym: string) => void;
@@ -29,20 +33,58 @@ export function SymbolSearchModal(props: {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<AssetCategory>("All");
 
+  const mergedCatalog = useMemo(() => {
+    const oandaMap = new Map<string, DiscoveredOandaInstrument>();
+    for (const d of props.discoveredOanda ?? []) {
+      oandaMap.set(d.symbol, d);
+    }
+
+    const base = SUPERCHART_CATALOG.map((item) => {
+      const oandaMatch = oandaMap.get(item.symbol);
+      if (oandaMatch) oandaMap.delete(item.symbol);
+      return {
+        ...item,
+        oandaAvailable: Boolean(oandaMatch),
+        exchange: oandaMatch ? "OANDA V20" : item.exchange,
+        description: oandaMatch ? `${oandaMatch.displayName} (${item.description})` : item.description,
+      };
+    });
+
+    for (const extra of oandaMap.values()) {
+      base.push({
+        symbol: extra.symbol,
+        description: `${extra.displayName} • OANDA ${extra.type}`,
+        category: extra.category,
+        exchange: "OANDA V20",
+        decimals: extra.decimals,
+        pipSize: extra.pipSize,
+        contractSize: extra.category === "Forex" ? 100000 : 1,
+        earliestVerifiedDate: "Verify on load",
+        earliestNote: "Discovered dynamically from OANDA account.",
+        sessionHours: "OANDA Market Hours",
+        providers: { oanda: extra.instrument },
+        oandaAvailable: true,
+      });
+    }
+    return base;
+  }, [props.discoveredOanda]);
+
   const filtered = useMemo(() => {
-    const q = query.trim().toUpperCase();
-    return SUPERCHART_CATALOG.filter((item) => {
+    const rawQ = query.trim().toUpperCase();
+    const normQ = normalizeCanonicalSymbol(rawQ);
+    return mergedCatalog.filter((item) => {
       if (category !== "All" && item.category !== category) return false;
-      if (!q) return true;
+      if (!rawQ) return true;
       return (
-        item.symbol.includes(q) ||
-        item.description.toUpperCase().includes(q) ||
-        item.exchange.toUpperCase().includes(q)
+        item.symbol.includes(normQ) ||
+        item.description.toUpperCase().includes(rawQ) ||
+        item.exchange.toUpperCase().includes(rawQ) ||
+        (item.providers.oanda && item.providers.oanda.includes(rawQ))
       );
     });
-  }, [query, category]);
+  }, [mergedCatalog, query, category]);
 
-  const cleanCustom = query.trim().toUpperCase().replace(/[^A-Z0-9._:-]/g, "");
+  const cleanCustom = normalizeCanonicalSymbol(query);
 
   return (
     <div className="tvsc-modal-back" onClick={props.onClose}>
@@ -166,8 +208,22 @@ export function SymbolSearchModal(props: {
                   </div>
                   <div style={{ textAlign: "right" }}>
                     <div style={{ fontSize: 11, fontWeight: 600 }}>{item.exchange}</div>
-                    <div style={{ fontSize: 10.5, color: item.providers.binance ? "var(--tv-bull)" : "var(--tv-text-muted)" }}>
-                      {item.providers.binance ? "Free Live + History" : "API Key / CSV"}
+                    <div
+                      style={{
+                        fontSize: 10.5,
+                        color:
+                          item.oandaAvailable || item.providers.binance
+                            ? "var(--tv-bull)"
+                            : "var(--tv-text-muted)",
+                      }}
+                    >
+                      {item.oandaAvailable
+                        ? "OANDA Live + History"
+                        : item.providers.binance
+                          ? "Free Live + History"
+                          : props.oandaAuthenticated && item.providers.oanda
+                            ? "Not in OANDA Account"
+                            : "API Key / CSV"}
                     </div>
                   </div>
                 </button>
@@ -182,6 +238,7 @@ export function SymbolSearchModal(props: {
 
 /* ---------------- 2. QUICK SEARCH PALETTE (Ctrl+K) ---------------- */
 export function QuickSearchModal(props: {
+  discoveredOanda?: DiscoveredOandaInstrument[];
   onClose: () => void;
   onSelectSymbol: (s: string) => void;
   onSelectTimeframe: (tf: SuperchartTimeframe) => void;
@@ -189,19 +246,34 @@ export function QuickSearchModal(props: {
 }) {
   const [q, setQ] = useState("");
   const uq = q.trim().toLowerCase();
+  const normQ = normalizeCanonicalSymbol(q).toLowerCase();
 
   const matches = useMemo(() => {
     const syms = SUPERCHART_CATALOG.filter(
-      (s) => !uq || s.symbol.toLowerCase().includes(uq) || s.description.toLowerCase().includes(uq),
+      (s) =>
+        !uq ||
+        s.symbol.toLowerCase().includes(normQ) ||
+        s.description.toLowerCase().includes(uq) ||
+        (s.providers.oanda && s.providers.oanda.toLowerCase().includes(uq)),
     ).slice(0, 6);
+    const extraOanda = (props.discoveredOanda ?? [])
+      .filter(
+        (d) =>
+          !syms.some((x) => x.symbol === d.symbol) &&
+          (d.symbol.toLowerCase().includes(normQ) ||
+            d.displayName.toLowerCase().includes(uq) ||
+            d.instrument.toLowerCase().includes(uq)),
+      )
+      .slice(0, 4)
+      .map((d) => ({ symbol: d.symbol, description: `${d.displayName} (OANDA V20)` }));
     const tfs = SUPERCHART_TIMEFRAMES.filter(
       (t) => !uq || t.id.toLowerCase().includes(uq) || t.label.toLowerCase().includes(uq),
     ).slice(0, 5);
     const inds = INDICATOR_PRESETS.map((p, idx) => ({ ...p, idx }))
       .filter((p) => !uq || p.name.toLowerCase().includes(uq) || p.type.toLowerCase().includes(uq))
       .slice(0, 6);
-    return { syms, tfs, inds };
-  }, [uq]);
+    return { syms: [...syms, ...extraOanda].slice(0, 8), tfs, inds };
+  }, [uq, normQ, props.discoveredOanda]);
 
   return (
     <div className="tvsc-modal-back" onClick={props.onClose}>
@@ -688,9 +760,22 @@ export function AlertCreateModal(props: {
 }
 
 /* ---------------- 7. MARKET DATA PROVIDER KEYS & CSV IMPORT MODAL ---------------- */
+export interface OandaClientStatusInfo {
+  ok: boolean;
+  configured: boolean;
+  authenticated: boolean;
+  environment: "practice" | "live";
+  accountIdMasked: string | null;
+  currency?: string;
+  balance?: number;
+  instrumentCount?: number;
+  error?: string;
+}
+
 export function DataSettingsModal(props: {
   config: ProviderConfig;
   symbol: string;
+  oandaStatus?: OandaClientStatusInfo | null;
   onSaveConfig: (cfg: ProviderConfig) => void;
   onImportCsvCandles: (candles: CandleBar[], fileName: string) => void;
   onClose: () => void;
@@ -726,8 +811,35 @@ export function DataSettingsModal(props: {
         </div>
         <div className="tvsc-modal-body" style={{ fontSize: 12 }}>
           <div className="tvsc-card" style={{ color: "var(--tv-text-muted)", lineHeight: 1.45 }}>
-            <strong>Zero-Fake-Data Guarantee:</strong> BTCUSD / ETHUSD / SOLUSD stream free real OHLCV via Binance Public API (from 2017-08-17). FX / Metals / Indices / Stocks (back to 2000-01-01) use your configured provider API key or uploaded CSV/JSON data.
+            <strong>Zero-Fake-Data Guarantee:</strong> OANDA Practice/Live (FX &amp; Metals) streams securely via backend environment credentials. Crypto pairs stream free via Binance Public API. Optional provider keys or CSV/JSON uploads are also supported.
           </div>
+
+          {props.oandaStatus && (
+            <div
+              className="tvsc-card"
+              style={{
+                borderColor: props.oandaStatus.authenticated ? "var(--tv-bull)" : "var(--tv-bear)",
+                lineHeight: 1.45,
+              }}
+            >
+              <div style={{ fontWeight: 700, color: props.oandaStatus.authenticated ? "var(--tv-bull)" : "var(--tv-bear)" }}>
+                OANDA V20 ({props.oandaStatus.environment.toUpperCase()}):{" "}
+                {props.oandaStatus.authenticated
+                  ? `Connected • Account ${props.oandaStatus.accountIdMasked}`
+                  : "Disconnected"}
+              </div>
+              {props.oandaStatus.authenticated ? (
+                <div style={{ fontSize: 11.5, color: "var(--tv-text-muted)", marginTop: 2 }}>
+                  Verified {props.oandaStatus.instrumentCount ?? 0} instruments • Balance: {props.oandaStatus.currency ?? "USD"}{" "}
+                  {typeof props.oandaStatus.balance === "number" ? props.oandaStatus.balance.toLocaleString() : "—"}
+                </div>
+              ) : (
+                <div style={{ fontSize: 11.5, color: "var(--tv-text-muted)", marginTop: 2 }}>
+                  {props.oandaStatus.error}
+                </div>
+              )}
+            </div>
+          )}
 
           <label style={{ display: "grid", gap: 4 }}>
             Preferred Data Provider
@@ -736,7 +848,8 @@ export function DataSettingsModal(props: {
               value={preferred}
               onChange={(e) => setPreferred(e.target.value as DataProviderId)}
             >
-              <option value="auto">Auto (Binance Free Crypto -&gt; Twelve Data -&gt; Polygon -&gt; Alpha Vantage -&gt; EODHD)</option>
+              <option value="auto">Auto (OANDA Server FX/Metals + Binance Crypto)</option>
+              <option value="oanda">OANDA V20 API (Practice / Live via Server Env)</option>
               <option value="binance">Binance Public Spot API (Crypto 1s..1M free)</option>
               <option value="twelvedata">Twelve Data</option>
               <option value="polygon">Polygon.io</option>

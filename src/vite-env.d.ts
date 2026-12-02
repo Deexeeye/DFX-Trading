@@ -250,3 +250,27 @@ declare module "sonner" {
     [key: string]: any;
   };
 }
+
+declare module "ws" {
+  export class WebSocket {
+    static readonly CONNECTING: number;
+    static readonly OPEN: number;
+    static readonly CLOSING: number;
+    static readonly CLOSED: number;
+    readonly readyState: number;
+    send(data: string | Uint8Array): void;
+    close(code?: number, reason?: string): void;
+    on(event: "message", listener: (data: { toString(): string }) => void): this;
+    on(event: "close" | "error", listener: (...args: any[]) => void): this;
+    on(event: string, listener: (...args: any[]) => void): this;
+  }
+  export class WebSocketServer {
+    constructor(options: { noServer?: boolean; port?: number });
+    handleUpgrade(
+      req: any,
+      socket: any,
+      head: Buffer,
+      callback: (client: WebSocket) => void,
+    ): void;
+  }
+}

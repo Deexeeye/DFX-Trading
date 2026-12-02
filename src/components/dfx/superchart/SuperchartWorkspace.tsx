@@ -4,7 +4,14 @@ import { toast } from "sonner";
 import { AlertCircle } from "lucide-react";
 import { useUser } from "@/lib/data";
 import { loadCachedCandles, saveCandlesToYearlyCache } from "@/lib/market-data/cache";
-import { fetchHistoricalCandles, fetchMarketNews, fetchWatchlistQuotes, type MarketNewsArticle } from "@/lib/market-data/server";
+import {
+  fetchHistoricalCandles,
+  fetchMarketNews,
+  fetchOandaAccountInfo,
+  fetchOandaInstrumentsList,
+  fetchWatchlistQuotes,
+  type MarketNewsArticle,
+} from "@/lib/market-data/server";
 import type { CandleBar, ProviderConfig, ReplaySpeed, Timeframe, VirtualTrade, WatchlistQuote } from "@/components/dfx/backtest-live/types";
 import {
   calculatePositionSizing,
@@ -37,7 +44,11 @@ import {
   upsertSingleDrawing,
 } from "@/lib/superchart/db";
 import { INDICATOR_PRESETS, arrayRSI } from "@/lib/superchart/indicators-engine";
-import { connectMarketStream } from "@/lib/superchart/streaming";
+import {
+  connectMarketStream,
+  mergeLiveTickIntoCandles,
+  type LiveQuoteTick,
+} from "@/lib/superchart/streaming";
 import { SuperchartBottomPanel } from "./SuperchartBottomPanel";
 import { SuperchartCoreCanvas, type SuperchartCrosshairReadout } from "./SuperchartCoreCanvas";
 import { SuperchartLeftToolbar } from "./SuperchartLeftToolbar";
@@ -49,13 +60,16 @@ import {
   IndicatorsModal,
   QuickSearchModal,
   SymbolSearchModal,
+  type OandaClientStatusInfo,
 } from "./SuperchartModals";
 import { SuperchartRightSidebar } from "./SuperchartRightSidebar";
 import { SuperchartTopBar } from "./SuperchartTopBar";
 import {
   DEFAULT_SUPERCHART_PREFS,
   getSuperchartSymbolInfo,
+  normalizeCanonicalSymbol,
   tfSeconds,
+  type DiscoveredOandaInstrument,
   type DrawingTemplate,
   type IndicatorTemplate,
   type SuperchartAlert,
@@ -82,8 +96,8 @@ function mergeCandlesChrono(a: CandleBar[], b: CandleBar[]): CandleBar[] {
 }
 
 export function SuperchartWorkspace() {
-  const user = useUser();
-  const userId = user?.id;
+  const { data: me } = useUser();
+  const userId = me?.user?.id;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const chartApiRef = useRef<IChartApi | null>(null);
@@ -91,7 +105,7 @@ export function SuperchartWorkspace() {
   // Layouts & Active Core Chart State
   const [layouts, setLayouts] = useState<SuperchartWorkspaceLayout[]>([]);
   const [activeLayoutId, setActiveLayoutId] = useState("default-layout");
-  const [symbol, setSymbol] = useState("BTCUSD");
+  const [symbol, setSymbol] = useState("EURUSD");
   const [timeframe, setTimeframe] = useState<SuperchartTimeframe>("15m");
   const [chartType, setChartType] = useState<SuperchartChartType>("candlestick");
   const [indicators, setIndicators] = useState<SuperchartIndicatorInstance[]>([]);
@@ -99,7 +113,10 @@ export function SuperchartWorkspace() {
   const [compareSymbols, setCompareSymbols] = useState<string[]>([]);
   const [compareData, setCompareData] = useState<{ symbol: string; color: string; candles: CandleBar[] }[]>([]);
 
-  // Market Data State
+  // Market Data State + OANDA Discovery
+  const [oandaStatus, setOandaStatus] = useState<OandaClientStatusInfo | null>(null);
+  const [discoveredOanda, setDiscoveredOanda] = useState<DiscoveredOandaInstrument[]>([]);
+  const [liveTick, setLiveTick] = useState<LiveQuoteTick | null>(null);
   const [providerConfig, setProviderConfig] = useState<ProviderConfig>(() => loadProviderConfig(userId));
   const [candles, setCandles] = useState<CandleBar[]>([]);
   const [cachedBySymbol, setCachedBySymbol] = useState<Record<string, CandleBar[]>>({});
@@ -171,7 +188,41 @@ export function SuperchartWorkspace() {
   >(null);
   const [alertSeedPrice, setAlertSeedPrice] = useState<number | null>(null);
 
-  const symInfo = useMemo(() => getSuperchartSymbolInfo(symbol), [symbol]);
+  const symInfo = useMemo(() => {
+    const base = getSuperchartSymbolInfo(symbol);
+    const oandaMatch = discoveredOanda.find((d) => d.symbol === base.symbol);
+    if (!oandaMatch) return base;
+    return {
+      ...base,
+      description: oandaMatch.displayName || base.description,
+      exchange: "OANDA V20",
+      decimals: oandaMatch.decimals,
+      pipSize: oandaMatch.pipSize,
+    };
+  }, [symbol, discoveredOanda]);
+
+  // Discover OANDA backend health & account instruments dynamically
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [statusRes, instRes] = await Promise.all([
+          fetchOandaAccountInfo(),
+          fetchOandaInstrumentsList(),
+        ]);
+        if (!alive) return;
+        setOandaStatus(statusRes);
+        if (instRes.ok && instRes.instruments.length > 0) {
+          setDiscoveredOanda(instRes.instruments);
+        }
+      } catch {
+        // leave default status if offline
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Initial Load from Supabase / localStorage
   useEffect(() => {
@@ -432,8 +483,35 @@ export function SuperchartWorkspace() {
       return;
     }
 
+    setLiveTick(null);
     const stop = connectMarketStream(symbol, timeframe, {
+      preferredProvider: providerConfig.preferredProvider,
       onStatusChange: setStreamStatus,
+      onErrorMessage: (msg) => {
+        if (candles.length === 0) setFeedMessage(msg);
+      },
+      onTickUpdate: (tick) => {
+        setLiveTick(tick);
+        setCandles((prev) => {
+          const prevClose = prev[prev.length - 1]?.close ?? null;
+          const next = mergeLiveTickIntoCandles(prev, tick, timeframe);
+          const updatedLast = next[next.length - 1];
+          if (updatedLast) evaluateAlertsOnBar(prevClose, updatedLast, next);
+          return next;
+        });
+
+        setQuotes((prev) => ({
+          ...prev,
+          [symbol]: {
+            symbol,
+            last: tick.mid,
+            change: prev[symbol]?.change ?? null,
+            changePct: prev[symbol]?.changePct ?? null,
+            source: tick.source,
+            updatedAt: new Date(tick.timeMs).toISOString(),
+          },
+        }));
+      },
       onCandleUpdate: (bar) => {
         setCandles((prev) => {
           if (prev.length === 0) return [bar];
@@ -464,7 +542,7 @@ export function SuperchartWorkspace() {
       },
     });
     return stop;
-  }, [symbol, timeframe, replayActive, replaySelecting, evaluateAlertsOnBar]);
+  }, [symbol, timeframe, replayActive, replaySelecting, providerConfig.preferredProvider, evaluateAlertsOnBar]);
 
   // Replay Auto-Playback Interval + Paper Trade Execution
   useEffect(() => {
@@ -640,8 +718,9 @@ export function SuperchartWorkspace() {
 
   // Actions: Switch Symbol / Layouts / Exports / Replay / Historical Jumps
   const handleSelectSymbol = (newSym: string) => {
-    setSymbol(newSym);
-    setRecentSymbols(recordRecentSymbol(newSym, userId));
+    const clean = normalizeCanonicalSymbol(newSym) || newSym;
+    setSymbol(clean);
+    setRecentSymbols(recordRecentSymbol(clean, userId));
   };
 
   const currentLayoutSnapshot = useMemo<SuperchartWorkspaceLayout>(
@@ -673,7 +752,7 @@ export function SuperchartWorkspace() {
     toast.success(`Saved layout "${currentLayoutSnapshot.name}"`);
   };
 
-  const handleLoadEarlierHistory = async () => {
+  const handleLoadEarlierHistory = async (silent = false) => {
     if (candles.length === 0) {
       await loadSeries(symbol, timeframe);
       return;
@@ -685,7 +764,13 @@ export function SuperchartWorkspace() {
     if (fetched.length > 0 && replayActive) {
       setReplayIndex((idx) => idx + (fetched.length > 0 ? Math.max(0, candles.length - prevLen + fetched.length) : 0));
     }
-    toast.success(fetched.length > 0 ? `Loaded ${fetched.length} earlier bars.` : "Reached earliest available exchange history.");
+    if (!silent) {
+      toast.success(
+        fetched.length > 0
+          ? `Loaded ${fetched.length} earlier bars.`
+          : "Reached earliest verified exchange history.",
+      );
+    }
   };
 
   const handleGoToDate = async (isoDate: string) => {
@@ -803,13 +888,17 @@ export function SuperchartWorkspace() {
 
   const lastVisibleBar = visibleCandles[visibleCandles.length - 1] ?? null;
   const bidAsk = useMemo(() => {
-    if (!lastVisibleBar || !prefs.showBidAsk) return null;
-    const spread = symInfo.pipSize * 1.2;
-    return {
-      bid: lastVisibleBar.close,
-      ask: lastVisibleBar.close + spread,
-    };
-  }, [lastVisibleBar, prefs.showBidAsk, symInfo.pipSize]);
+    if (!prefs.showBidAsk || replayActive) return null;
+    if (liveTick && liveTick.symbol === normalizeCanonicalSymbol(symbol)) {
+      return {
+        bid: liveTick.bid,
+        ask: liveTick.ask,
+        spread: liveTick.spread,
+        spreadPips: liveTick.spreadPips,
+      };
+    }
+    return null;
+  }, [liveTick, prefs.showBidAsk, replayActive, symbol]);
 
   const addIndicatorFromPreset = (presetIdx: number) => {
     const p = INDICATOR_PRESETS[presetIdx];
@@ -913,7 +1002,9 @@ export function SuperchartWorkspace() {
           replayActive
             ? "Replay Mode"
             : streamStatus === "connected"
-              ? `${providerUsed} • Live WS`
+              ? liveTick?.source === "OANDA SSE"
+                ? `${providerUsed} • Live SSE`
+                : `${providerUsed} • Live WS`
               : providerUsed
         }
       />
@@ -1035,6 +1126,11 @@ export function SuperchartWorkspace() {
             }}
             onOpenSettings={() => setModal("settings")}
             onOpenGoToDate={() => setModal("goToDate")}
+            onNeedEarlierHistory={() => {
+              if (!loadingCandles && !replayActive && candles.length > 0) {
+                void handleLoadEarlierHistory(true);
+              }
+            }}
             lastBidAsk={bidAsk}
             isLiveStreaming={!replayActive && streamStatus === "connected"}
             chartRefOut={chartApiRef}
@@ -1051,7 +1147,9 @@ export function SuperchartWorkspace() {
             providerLabel={providerUsed}
             earliestAvailableDate={earliestDate}
             loadingHistory={loadingCandles}
-            onLoadEarlierHistory={handleLoadEarlierHistory}
+            onLoadEarlierHistory={() => {
+              void handleLoadEarlierHistory(false);
+            }}
             onSelectRangePreset={handleSelectRangePreset}
             onOpenGoToDate={() => setModal("goToDate")}
             prefs={prefs}
@@ -1235,6 +1333,8 @@ export function SuperchartWorkspace() {
           currentSymbol={symbol}
           recentSymbols={recentSymbols}
           compareSymbols={compareSymbols}
+          discoveredOanda={discoveredOanda}
+          oandaAuthenticated={Boolean(oandaStatus?.authenticated)}
           onClose={() => setModal(null)}
           onSelectSymbol={handleSelectSymbol}
           onToggleCompare={(cs) =>
@@ -1247,6 +1347,7 @@ export function SuperchartWorkspace() {
 
       {modal === "quickSearch" && (
         <QuickSearchModal
+          discoveredOanda={discoveredOanda}
           onClose={() => setModal(null)}
           onSelectSymbol={handleSelectSymbol}
           onSelectTimeframe={setTimeframe}
@@ -1330,6 +1431,7 @@ export function SuperchartWorkspace() {
         <DataSettingsModal
           config={providerConfig}
           symbol={symbol}
+          oandaStatus={oandaStatus}
           onClose={() => setModal(null)}
           onSaveConfig={(cfg) => {
             setProviderConfig(cfg);

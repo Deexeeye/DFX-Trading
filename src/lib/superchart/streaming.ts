@@ -1,9 +1,29 @@
-import type { CandleBar } from "@/components/dfx/backtest-live/types";
-import { getSuperchartSymbolInfo, type SuperchartTimeframe } from "@/components/dfx/superchart/types";
+import type { CandleBar, DataProviderId } from "@/components/dfx/backtest-live/types";
+import {
+  getSuperchartSymbolInfo,
+  normalizeCanonicalSymbol,
+  tfSeconds,
+  type SuperchartTimeframe,
+} from "@/components/dfx/superchart/types";
+
+export interface LiveQuoteTick {
+  symbol: string;
+  bid: number;
+  ask: number;
+  mid: number;
+  spread: number;
+  spreadPips: number;
+  timeMs: number;
+  tradeable: boolean;
+  source: string;
+}
 
 export interface StreamHandlers {
   onCandleUpdate: (bar: CandleBar) => void;
+  onTickUpdate?: (tick: LiveQuoteTick) => void;
   onStatusChange: (status: "connected" | "connecting" | "disconnected" | "rest-polling") => void;
+  onErrorMessage?: (message: string) => void;
+  preferredProvider?: DataProviderId;
 }
 
 const BINANCE_WS_TF: Partial<Record<SuperchartTimeframe, string>> = {
@@ -22,19 +42,73 @@ const BINANCE_WS_TF: Partial<Record<SuperchartTimeframe, string>> = {
 };
 
 /**
- * Connects a live market-data WebSocket stream when supported by a public or configured WS feed.
- * Uses exponential backoff reconnect and exposes clean cleanup on unmount or Replay Activation.
+ * Merges a live price tick into the existing ascending candle array without duplicates
+ * and without shifting OANDA daily/session bar open timestamps.
  */
-export function connectMarketStream(
-  symbol: string,
+export function mergeLiveTickIntoCandles(
+  prev: CandleBar[],
+  tick: { mid: number; timeMs: number },
   timeframe: SuperchartTimeframe,
+): CandleBar[] {
+  const secPerBar = Math.max(1, tfSeconds(timeframe));
+  const tickSec = Math.floor(tick.timeMs / 1000);
+  if (!Number.isFinite(tickSec) || !Number.isFinite(tick.mid)) return prev;
+
+  const price = tick.mid;
+  if (prev.length === 0) {
+    const startSec = Math.floor(tickSec / secPerBar) * secPerBar;
+    return [{ time: startSec, open: price, high: price, low: price, close: price, volume: 1 }];
+  }
+
+  const last = prev[prev.length - 1]!;
+  if (tickSec < last.time) {
+    // Out-of-order stale tick: ignore so chart timestamps remain monotonic
+    return prev;
+  }
+
+  if (tickSec < last.time + secPerBar) {
+    const updatedLast: CandleBar = {
+      ...last,
+      high: Math.max(last.high, price),
+      low: Math.min(last.low, price),
+      close: price,
+      volume: (last.volume ?? 0) + 1,
+    };
+    return prev.slice(0, -1).concat(updatedLast);
+  }
+
+  const bucketSec =
+    timeframe === "1D" || timeframe === "1W" || timeframe === "1M"
+      ? last.time + Math.floor((tickSec - last.time) / secPerBar) * secPerBar
+      : Math.floor(tickSec / secPerBar) * secPerBar;
+
+  if (bucketSec === last.time) {
+    return prev.slice(0, -1).concat({
+      ...last,
+      high: Math.max(last.high, price),
+      low: Math.min(last.low, price),
+      close: price,
+      volume: (last.volume ?? 0) + 1,
+    });
+  }
+
+  const nextBar: CandleBar = {
+    time: bucketSec,
+    open: price,
+    high: price,
+    low: price,
+    close: price,
+    volume: 1,
+  };
+  return [...prev, nextBar];
+}
+
+function connectBinanceStream(
+  binancePair: string,
+  wsTf: string,
   handlers: StreamHandlers,
 ): () => void {
-  const info = getSuperchartSymbolInfo(symbol);
-  const binancePair = info.providers.binance?.toLowerCase();
-  const wsTf = BINANCE_WS_TF[timeframe];
-
-  if (!binancePair || !wsTf || typeof WebSocket === "undefined") {
+  if (typeof WebSocket === "undefined") {
     handlers.onStatusChange("rest-polling");
     return () => {};
   }
@@ -74,7 +148,7 @@ export function connectMarketStream(
       ws.onclose = () => {
         if (closed) return;
         handlers.onStatusChange("disconnected");
-        if (attempts < 5) {
+        if (attempts < 8) {
           const delay = Math.min(15000, 1000 * Math.pow(2, attempts));
           attempts++;
           timer = setTimeout(connect, delay);
@@ -97,4 +171,205 @@ export function connectMarketStream(
       ws.close();
     }
   };
+}
+
+function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): () => void {
+  if (typeof window === "undefined") {
+    handlers.onStatusChange("disconnected");
+    return () => {};
+  }
+
+  const canonical = normalizeCanonicalSymbol(symbol);
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let es: EventSource | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
+  let attempts = 0;
+  let wsEverOpened = false;
+
+  const cleanupTransport = () => {
+    if (pingTimer) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+    if (ws) {
+      try {
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
+        }
+      } catch {
+        // ignore
+      }
+      ws = null;
+    }
+    if (es) {
+      try {
+        es.close();
+      } catch {
+        // ignore
+      }
+      es = null;
+    }
+  };
+
+  const handlePayload = (payload: any, transportSource: string) => {
+    if (closed || !payload) return;
+    if (payload.type === "tick" || payload.kind === "tick") {
+      handlers.onTickUpdate?.({
+        symbol: String(payload.symbol || canonical),
+        bid: Number(payload.bid),
+        ask: Number(payload.ask),
+        mid: Number(payload.mid),
+        spread: Number(payload.spread),
+        spreadPips: Number(payload.spreadPips),
+        timeMs: Number(payload.timeMs || Date.now()),
+        tradeable: payload.tradeable !== false,
+        source: transportSource,
+      });
+    } else if (payload.type === "status") {
+      if (payload.status === "connecting" || payload.status === "reconnecting") {
+        handlers.onStatusChange("connecting");
+      } else if (payload.status === "error" && payload.message) {
+        handlers.onErrorMessage?.(String(payload.message));
+      }
+    }
+  };
+
+  const scheduleRetry = (useSse: boolean) => {
+    if (closed || attempts >= 8) {
+      handlers.onStatusChange("disconnected");
+      return;
+    }
+    const delayMs = Math.min(15000, 1000 * Math.pow(2, attempts));
+    attempts++;
+    reconnectTimer = setTimeout(() => {
+      if (closed) return;
+      if (useSse) connectSse();
+      else connectWs();
+    }, delayMs);
+  };
+
+  const connectSse = () => {
+    if (closed || typeof EventSource === "undefined") {
+      handlers.onStatusChange("rest-polling");
+      return;
+    }
+    cleanupTransport();
+    handlers.onStatusChange("connecting");
+    try {
+      es = new EventSource(`/api/oanda/stream?symbols=${encodeURIComponent(canonical)}`);
+      es.addEventListener("tick", (evt) => {
+        attempts = 0;
+        handlers.onStatusChange("connected");
+        try {
+          handlePayload(JSON.parse((evt as MessageEvent).data), "OANDA SSE");
+        } catch {
+          // ignore
+        }
+      });
+      es.addEventListener("heartbeat", () => {
+        attempts = 0;
+        handlers.onStatusChange("connected");
+      });
+      es.addEventListener("error", (evt) => {
+        const raw = (evt as MessageEvent).data;
+        if (typeof raw === "string") {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed?.message) handlers.onErrorMessage?.(String(parsed.message));
+          } catch {
+            // ignore generic EventSource error event
+          }
+        }
+        cleanupTransport();
+        scheduleRetry(false); // retry primary WS upgrade on reconnect cycle
+      });
+    } catch {
+      scheduleRetry(true);
+    }
+  };
+
+  const connectWs = () => {
+    if (closed || typeof WebSocket === "undefined") {
+      connectSse();
+      return;
+    }
+    cleanupTransport();
+    handlers.onStatusChange("connecting");
+
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${wsProto}//${window.location.host}/ws/oanda?symbols=${encodeURIComponent(canonical)}`;
+
+    try {
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => {
+        if (closed) return;
+        wsEverOpened = true;
+        attempts = 0;
+        handlers.onStatusChange("connected");
+        pingTimer = setInterval(() => {
+          if (ws?.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping" }));
+          }
+        }, 20000);
+      };
+      ws.onmessage = (evt) => {
+        if (closed) return;
+        try {
+          const msg = JSON.parse(String(evt.data));
+          handlePayload(msg, "OANDA WS");
+        } catch {
+          // ignore
+        }
+      };
+      ws.onclose = () => {
+        if (closed) return;
+        cleanupTransport();
+        // If edge server (e.g. Vercel serverless) doesn't accept WS upgrades, seamlessly fall back to SSE
+        if (!wsEverOpened) {
+          connectSse();
+          return;
+        }
+        handlers.onStatusChange("disconnected");
+        scheduleRetry(false);
+      };
+      ws.onerror = () => {
+        // onclose handles fallback/reconnect cleanly
+      };
+    } catch {
+      connectSse();
+    }
+  };
+
+  connectWs();
+
+  return () => {
+    closed = true;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    cleanupTransport();
+  };
+}
+
+/**
+ * Connects a live market-data WebSocket stream:
+ * - Crypto pairs stream directly from Binance Spot WebSocket when available.
+ * - OANDA Forex/Metals stream securely from our backend WebSocket bridge (/ws/oanda)
+ *   with automatic reconnect and SSE fallback (/api/oanda/stream) for serverless hosts.
+ */
+export function connectMarketStream(
+  symbol: string,
+  timeframe: SuperchartTimeframe,
+  handlers: StreamHandlers,
+): () => void {
+  const info = getSuperchartSymbolInfo(symbol);
+  const preferred = handlers.preferredProvider ?? "auto";
+  const binancePair = info.providers.binance?.toLowerCase();
+  const wsTf = BINANCE_WS_TF[timeframe];
+
+  if (preferred !== "oanda" && binancePair && wsTf) {
+    return connectBinanceStream(binancePair, wsTf, handlers);
+  }
+
+  return connectOandaBackendStream(symbol, handlers);
 }

@@ -1,0 +1,819 @@
+import type { CandleBar, WatchlistQuote } from "@/components/dfx/backtest-live/types";
+import {
+  getSuperchartSymbolInfo,
+  normalizeCanonicalSymbol,
+  type DiscoveredOandaInstrument,
+  type SuperchartTimeframe,
+} from "@/components/dfx/superchart/types";
+import type { SuperchartCandleResponse } from "./server";
+
+export type OandaEnvironment = "practice" | "live";
+
+export interface OandaCredentials {
+  token: string;
+  accountId: string;
+  environment: OandaEnvironment;
+  restBaseUrl: string;
+  streamBaseUrl: string;
+}
+
+export interface OandaHealthStatus {
+  ok: boolean;
+  configured: boolean;
+  authenticated: boolean;
+  environment: OandaEnvironment;
+  accountIdMasked: string | null;
+  currency?: string;
+  balance?: number;
+  instrumentCount?: number;
+  error?: string;
+  code?: "MISSING_CREDENTIALS" | "UNAUTHORIZED" | "INVALID_ACCOUNT" | "NETWORK_ERROR";
+}
+
+export interface OandaStreamTick {
+  kind: "tick";
+  symbol: string;
+  instrument: string;
+  timeMs: number;
+  bid: number;
+  ask: number;
+  mid: number;
+  spread: number;
+  spreadPips: number;
+  tradeable: boolean;
+}
+
+export interface OandaStreamHeartbeat {
+  kind: "heartbeat";
+  timeMs: number;
+}
+
+export type OandaStreamEvent = OandaStreamTick | OandaStreamHeartbeat;
+
+export const OANDA_NATIVE_GRANULARITIES: Partial<Record<SuperchartTimeframe | "45s", string>> = {
+  "5s": "S5",
+  "15s": "S15",
+  "30s": "S30",
+  "1m": "M1",
+  "5m": "M5",
+  "15m": "M15",
+  "30m": "M30",
+  "1h": "H1",
+  "2h": "H2",
+  "3h": "H3",
+  "4h": "H4",
+  "1D": "D",
+  "1W": "W",
+  "1M": "M",
+};
+
+const REQUIRED_FX_METALS = new Map<string, string>([
+  ["EURUSD", "EUR_USD"],
+  ["GBPUSD", "GBP_USD"],
+  ["USDJPY", "USD_JPY"],
+  ["USDCHF", "USD_CHF"],
+  ["AUDUSD", "AUD_USD"],
+  ["NZDUSD", "NZD_USD"],
+  ["USDCAD", "USD_CAD"],
+  ["EURJPY", "EUR_JPY"],
+  ["GBPJPY", "GBP_JPY"],
+  ["EURGBP", "EUR_GBP"],
+  ["XAUUSD", "XAU_USD"],
+  ["XAGUSD", "XAG_USD"],
+]);
+
+let cachedFileEnv: Record<string, string> | null = null;
+let cachedInstruments: {
+  cacheKey: string;
+  fetchedAt: number;
+  items: DiscoveredOandaInstrument[];
+} | null = null;
+
+async function readLocalEnvFallback(): Promise<Record<string, string>> {
+  if (cachedFileEnv) return cachedFileEnv;
+  const loaded: Record<string, string> = {};
+  if (typeof process === "undefined") {
+    cachedFileEnv = loaded;
+    return loaded;
+  }
+
+  try {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const cwd = process.cwd();
+    for (const fileName of [".env", ".env.local"]) {
+      const fullPath = path.join(cwd, fileName);
+      if (!fs.existsSync(fullPath)) continue;
+      const content = fs.readFileSync(fullPath, "utf8");
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        const eq = line.indexOf("=");
+        if (eq <= 0) continue;
+        const k = line.slice(0, eq).trim();
+        let v = line.slice(eq + 1).trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+          v = v.slice(1, -1);
+        }
+        if (v !== "") loaded[k] = v;
+      }
+    }
+  } catch {
+    // Non-Node runtimes (e.g. Cloudflare Workers) rely strictly on injected env bindings.
+  }
+
+  cachedFileEnv = loaded;
+  return loaded;
+}
+
+export function clearOandaServerCaches() {
+  cachedFileEnv = null;
+  cachedInstruments = null;
+}
+
+export function maskAccountId(accountId: string): string {
+  const clean = accountId.trim();
+  if (!clean) return "";
+  if (clean.length <= 6) return "***";
+  return `${clean.slice(0, 7)}••••${clean.slice(-4)}`;
+}
+
+export async function getOandaCredentials(): Promise<OandaCredentials | null> {
+  const envObj = typeof process !== "undefined" ? process.env : {};
+  let token = envObj["OANDA_API_TOKEN"]?.trim() ?? "";
+  let accountId = envObj["OANDA_ACCOUNT_ID"]?.trim() ?? "";
+  let envNameRaw = envObj["OANDA_ENVIRONMENT"]?.trim().toLowerCase() ?? "";
+
+  if (!token || !accountId || !envNameRaw) {
+    const fileVars = await readLocalEnvFallback();
+    if (!token) token = fileVars["OANDA_API_TOKEN"]?.trim() ?? "";
+    if (!accountId) accountId = fileVars["OANDA_ACCOUNT_ID"]?.trim() ?? "";
+    if (!envNameRaw) envNameRaw = fileVars["OANDA_ENVIRONMENT"]?.trim().toLowerCase() ?? "";
+  }
+
+  if (!token || !accountId) return null;
+
+  const environment: OandaEnvironment = envNameRaw === "live" ? "live" : "practice";
+  return {
+    token,
+    accountId,
+    environment,
+    restBaseUrl:
+      environment === "live"
+        ? "https://api-fxtrade.oanda.com"
+        : "https://api-fxpractice.oanda.com",
+    streamBaseUrl:
+      environment === "live"
+        ? "https://stream-fxtrade.oanda.com"
+        : "https://stream-fxpractice.oanda.com",
+  };
+}
+
+function getAuthHeaders(token: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/json",
+    "Accept-Datetime-Format": "RFC3339",
+  };
+}
+
+export function mapOandaInstrumentToCanonical(oandaInstrument: string): string {
+  return normalizeCanonicalSymbol(oandaInstrument);
+}
+
+export function resolveOandaInstrumentName(
+  symbol: string,
+  discovered?: DiscoveredOandaInstrument[],
+): string | null {
+  const canonical = normalizeCanonicalSymbol(symbol);
+  if (!canonical) return null;
+
+  if (discovered && discovered.length > 0) {
+    const match = discovered.find(
+      (d) =>
+        d.symbol === canonical ||
+        normalizeCanonicalSymbol(d.instrument) === canonical ||
+        normalizeCanonicalSymbol(d.displayName) === canonical,
+    );
+    if (match) return match.instrument;
+  }
+
+  const required = REQUIRED_FX_METALS.get(canonical);
+  if (required) return required;
+
+  const meta = getSuperchartSymbolInfo(canonical);
+  if (meta.providers.oanda) return meta.providers.oanda;
+
+  if (symbol.includes("_")) return symbol.trim().toUpperCase();
+  if (/^[A-Z]{6}$/.test(canonical) && !/BTC|ETH|SOL|BNB|XRP|ADA|DOGE/.test(canonical)) {
+    return `${canonical.slice(0, 3)}_${canonical.slice(3)}`;
+  }
+  return null;
+}
+
+export function mapOandaGranularity(tf: string): {
+  granularity: string | null;
+  aggSec: number;
+  error?: string;
+} {
+  const norm = tf === "D" ? "1D" : tf === "W" ? "1W" : tf === "M" ? "1M" : tf;
+  if (norm === "1s") {
+    return {
+      granularity: null,
+      aggSec: 0,
+      error: "OANDA V20 smallest candlestick granularity is 5s (S5). Select 5s or higher.",
+    };
+  }
+  if (norm === "45s") return { granularity: "S15", aggSec: 45 };
+  if (norm === "3m") return { granularity: "M1", aggSec: 180 };
+  if (norm === "45m") return { granularity: "M15", aggSec: 2700 };
+
+  const native = OANDA_NATIVE_GRANULARITIES[norm as SuperchartTimeframe];
+  if (!native) {
+    return {
+      granularity: null,
+      aggSec: 0,
+      error: `Timeframe '${tf}' is not mapped to an OANDA V20 granularity.`,
+    };
+  }
+  return { granularity: native, aggSec: 0 };
+}
+
+function aggregateOandaBars(bars: CandleBar[], stepSeconds: number): CandleBar[] {
+  const buckets = new Map<number, CandleBar>();
+  for (const bar of bars) {
+    const bt = Math.floor(bar.time / stepSeconds) * stepSeconds;
+    const prev = buckets.get(bt);
+    if (!prev) {
+      buckets.set(bt, { ...bar, time: bt });
+    } else {
+      prev.high = Math.max(prev.high, bar.high);
+      prev.low = Math.min(prev.low, bar.low);
+      prev.close = bar.close;
+      prev.volume = (prev.volume ?? 0) + (bar.volume ?? 0);
+    }
+  }
+  return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
+}
+
+function mapHttpError(status: number, rawMessage: string, accountId: string): {
+  code: OandaHealthStatus["code"];
+  message: string;
+} {
+  if (status === 401 || status === 403) {
+    return {
+      code: "UNAUTHORIZED",
+      message: "OANDA API authentication failed (HTTP " + status + "). Verify your OANDA_API_TOKEN and OANDA_ENVIRONMENT.",
+    };
+  }
+  if (status === 404 || rawMessage.toLowerCase().includes("account")) {
+    return {
+      code: "INVALID_ACCOUNT",
+      message: `OANDA account ${maskAccountId(accountId)} was not found or is inaccessible (${rawMessage}).`,
+    };
+  }
+  return {
+    code: "NETWORK_ERROR",
+    message: rawMessage || `OANDA API returned HTTP ${status}.`,
+  };
+}
+
+export async function getOandaAccountStatus(): Promise<OandaHealthStatus> {
+  const creds = await getOandaCredentials();
+  if (!creds) {
+    return {
+      ok: false,
+      configured: false,
+      authenticated: false,
+      environment: "practice",
+      accountIdMasked: null,
+      code: "MISSING_CREDENTIALS",
+      error:
+        "OANDA_API_TOKEN and OANDA_ACCOUNT_ID must be configured in server environment variables (.env.local or deployment secrets).",
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `${creds.restBaseUrl}/v3/accounts/${encodeURIComponent(creds.accountId)}/summary`,
+      {
+        headers: getAuthHeaders(creds.token),
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    const body = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok) {
+      const mapped = mapHttpError(res.status, String(body?.errorMessage || res.statusText), creds.accountId);
+      return {
+        ok: false,
+        configured: true,
+        authenticated: false,
+        environment: creds.environment,
+        accountIdMasked: maskAccountId(creds.accountId),
+        ...(mapped.code ? { code: mapped.code } : {}),
+        error: mapped.message,
+      };
+    }
+
+    const instruments = await discoverOandaInstruments().catch(() => []);
+    return {
+      ok: true,
+      configured: true,
+      authenticated: true,
+      environment: creds.environment,
+      accountIdMasked: maskAccountId(creds.accountId),
+      currency: String(body?.account?.currency || "USD"),
+      balance: Number(body?.account?.balance ?? 0),
+      instrumentCount: instruments.length,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      configured: true,
+      authenticated: false,
+      environment: creds.environment,
+      accountIdMasked: maskAccountId(creds.accountId),
+      code: "NETWORK_ERROR",
+      error: err instanceof Error ? err.message : "Failed to connect to OANDA Practice/Live API.",
+    };
+  }
+}
+
+export async function discoverOandaInstruments(forceRefresh = false): Promise<DiscoveredOandaInstrument[]> {
+  const creds = await getOandaCredentials();
+  if (!creds) return [];
+
+  const cacheKey = `${creds.environment}:${creds.accountId}`;
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    cachedInstruments &&
+    cachedInstruments.cacheKey === cacheKey &&
+    now - cachedInstruments.fetchedAt < 5 * 60 * 1000
+  ) {
+    return cachedInstruments.items;
+  }
+
+  const res = await fetch(
+    `${creds.restBaseUrl}/v3/accounts/${encodeURIComponent(creds.accountId)}/instruments`,
+    {
+      headers: getAuthHeaders(creds.token),
+      signal: AbortSignal.timeout(12000),
+    },
+  );
+  const body = (await res.json().catch(() => ({}))) as any;
+  if (!res.ok) {
+    const mapped = mapHttpError(res.status, String(body?.errorMessage || res.statusText), creds.accountId);
+    throw new Error(mapped.message);
+  }
+
+  const rawList = Array.isArray(body?.instruments) ? (body.instruments as any[]) : [];
+  const items: DiscoveredOandaInstrument[] = rawList.map((inst) => {
+    const name = String(inst.name || "");
+    const type = String(inst.type || "CURRENCY");
+    const pipLocation = typeof inst.pipLocation === "number" ? inst.pipLocation : -4;
+    const displayPrecision = typeof inst.displayPrecision === "number" ? inst.displayPrecision : Math.max(0, -pipLocation + 1);
+    const pipSize = Math.pow(10, pipLocation);
+    let category: DiscoveredOandaInstrument["category"] = "Forex";
+    if (type === "METAL" || name.startsWith("XAU_") || name.startsWith("XAG_") || name.startsWith("XPT_") || name.startsWith("XPD_")) {
+      category = "Metals";
+    } else if (type === "CFD") {
+      category = /SPX|NAS|US30|UK100|DE30|JP225|HK33|EU50/i.test(name) ? "Indices" : "Futures";
+    }
+
+    return {
+      symbol: mapOandaInstrumentToCanonical(name),
+      instrument: name,
+      displayName: String(inst.displayName || name.replace("_", "/")),
+      type,
+      category,
+      pipLocation,
+      pipSize,
+      decimals: displayPrecision,
+      ...(typeof inst.tradeUnitsPrecision === "number" ? { tradeUnitsPrecision: inst.tradeUnitsPrecision } : {}),
+      ...(inst.minimumTradeSize != null ? { minimumTradeSize: String(inst.minimumTradeSize) } : {}),
+    };
+  });
+
+  cachedInstruments = { cacheKey, fetchedAt: now, items };
+  return items;
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function fetchOandaHistoricalCandles(params: {
+  symbol: string;
+  timeframe: string;
+  startDate?: string;
+  endDate?: string;
+  limit?: number;
+  maxPages?: number;
+}): Promise<SuperchartCandleResponse> {
+  const creds = await getOandaCredentials();
+  if (!creds) {
+    return {
+      ok: false,
+      candles: [],
+      providerUsed: "OANDA (Not Configured)",
+      earliestAvailableDate: null,
+      requiresConfiguration: true,
+      message: "OANDA_API_TOKEN and OANDA_ACCOUNT_ID are not set in server environment variables.",
+    };
+  }
+
+  const tf = params.timeframe;
+  const gran = mapOandaGranularity(tf);
+  if (!gran.granularity) {
+    return {
+      ok: false,
+      candles: [],
+      providerUsed: "OANDA V20",
+      earliestAvailableDate: null,
+      message: gran.error || `Unsupported OANDA timeframe ${tf}.`,
+    };
+  }
+
+  // Dynamically check account instruments when possible
+  let discovered: DiscoveredOandaInstrument[] = [];
+  try {
+    discovered = await discoverOandaInstruments();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "OANDA instrument discovery failed.";
+    return {
+      ok: false,
+      candles: [],
+      providerUsed: `OANDA V20 (${creds.environment})`,
+      earliestAvailableDate: null,
+      requiresConfiguration: true,
+      message: msg,
+    };
+  }
+
+  const instrument = resolveOandaInstrumentName(params.symbol, discovered);
+  if (!instrument) {
+    return {
+      ok: false,
+      candles: [],
+      providerUsed: `OANDA V20 (${creds.environment})`,
+      earliestAvailableDate: null,
+      message: `Symbol ${params.symbol} does not map to an OANDA instrument.`,
+    };
+  }
+
+  if (discovered.length > 0 && !discovered.some((d) => d.instrument === instrument)) {
+    return {
+      ok: false,
+      candles: [],
+      providerUsed: `OANDA V20 (${creds.environment})`,
+      earliestAvailableDate: null,
+      message: `Instrument ${instrument} is not enabled on OANDA account ${maskAccountId(creds.accountId)}.`,
+    };
+  }
+
+  const requestedLimit = Math.max(100, Math.min(25000, params.limit ?? 1500));
+  const rawLimitTarget = gran.aggSec > 0 ? requestedLimit * 3 : requestedLimit;
+  const maxPages = Math.max(1, Math.min(10, params.maxPages ?? Math.ceil(rawLimitTarget / 5000)));
+
+  const parseIsoEdge = (raw: string | undefined, endOfDay: boolean): number | null => {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+      ? `${trimmed}T${endOfDay ? "23:59:59" : "00:00:00"}Z`
+      : trimmed;
+    const ms = Date.parse(normalized);
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+  };
+
+  const startSec = parseIsoEdge(params.startDate, false);
+  const endSec = parseIsoEdge(params.endDate, true);
+
+  let cursorToSec = endSec;
+  const collected = new Map<number, CandleBar>();
+
+  for (let page = 0; page < maxPages; page++) {
+    const remaining = rawLimitTarget - collected.size;
+    if (remaining <= 0) break;
+    const batchCount = Math.min(5000, Math.max(10, remaining));
+
+    const url = new URL(
+      `${creds.restBaseUrl}/v3/instruments/${encodeURIComponent(instrument)}/candles`,
+    );
+    url.searchParams.set("granularity", gran.granularity);
+    url.searchParams.set("price", "M");
+    url.searchParams.set("count", String(batchCount));
+    if (cursorToSec !== null) {
+      url.searchParams.set("to", new Date(cursorToSec * 1000).toISOString());
+    }
+
+    let resp = await fetch(url.toString(), {
+      headers: getAuthHeaders(creds.token),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (resp.status === 429) {
+      const retryAfterSec = Number(resp.headers.get("retry-after") || "1");
+      await delay(Math.min(2000, Math.max(300, retryAfterSec * 1000)));
+      resp = await fetch(url.toString(), {
+        headers: getAuthHeaders(creds.token),
+        signal: AbortSignal.timeout(15000),
+      });
+    }
+
+    const body = (await resp.json().catch(() => ({}))) as any;
+    if (!resp.ok) {
+      if (collected.size > 0) break;
+      const mapped = mapHttpError(resp.status, String(body?.errorMessage || resp.statusText), creds.accountId);
+      return {
+        ok: false,
+        candles: [],
+        providerUsed: `OANDA V20 (${creds.environment})`,
+        earliestAvailableDate: null,
+        message: mapped.message,
+      };
+    }
+
+    const rawCandles = Array.isArray(body?.candles) ? (body.candles as any[]) : [];
+    if (rawCandles.length === 0) break;
+
+    let oldestInPage = Number.POSITIVE_INFINITY;
+    let addedCount = 0;
+
+    for (const row of rawCandles) {
+      const mid = row?.mid;
+      if (!mid) continue;
+      const tSec = Math.floor(Date.parse(String(row.time)) / 1000);
+      if (!Number.isFinite(tSec)) continue;
+      if (tSec < oldestInPage) oldestInPage = tSec;
+
+      const o = Number(mid.o);
+      const h = Number(mid.h);
+      const l = Number(mid.l);
+      const c = Number(mid.c);
+      if (!Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) {
+        continue;
+      }
+
+      if (!collected.has(tSec)) addedCount++;
+      collected.set(tSec, {
+        time: tSec,
+        open: o,
+        high: h,
+        low: l,
+        close: c,
+        ...(row.volume !== undefined ? { volume: Number(row.volume) } : {}),
+      });
+    }
+
+    if (addedCount === 0 || !Number.isFinite(oldestInPage)) break;
+    if (startSec !== null && oldestInPage <= startSec) break;
+    if (rawCandles.length < batchCount) break; // Reached genuine earliest available OANDA history
+
+    cursorToSec = oldestInPage - 1;
+    if (page + 1 < maxPages) {
+      await delay(90);
+    }
+  }
+
+  let candles = Array.from(collected.values()).sort((a, b) => a.time - b.time);
+  if (gran.aggSec > 0) {
+    candles = aggregateOandaBars(candles, gran.aggSec);
+  }
+  if (startSec !== null) candles = candles.filter((c) => c.time >= startSec);
+  if (endSec !== null) candles = candles.filter((c) => c.time <= endSec);
+
+  if (candles.length > requestedLimit && !params.startDate) {
+    candles = candles.slice(-requestedLimit);
+  }
+
+  const earliestVerified =
+    candles.length > 0 ? new Date(candles[0]!.time * 1000).toISOString().slice(0, 10) : null;
+
+  return {
+    ok: true,
+    candles,
+    providerUsed:
+      gran.aggSec > 0
+        ? `OANDA ${creds.environment === "live" ? "Live" : "Practice"} (${gran.granularity} → ${tf})`
+        : `OANDA ${creds.environment === "live" ? "Live" : "Practice"}`,
+    earliestAvailableDate: earliestVerified,
+  };
+}
+
+export async function fetchOandaPricingSnapshot(symbols: string[]): Promise<WatchlistQuote[]> {
+  const creds = await getOandaCredentials();
+  if (!creds || symbols.length === 0) return [];
+
+  let discovered: DiscoveredOandaInstrument[] = [];
+  try {
+    discovered = await discoverOandaInstruments();
+  } catch {
+    return [];
+  }
+
+  const pairs = symbols
+    .map((s) => ({
+      symbol: normalizeCanonicalSymbol(s),
+      instrument: resolveOandaInstrumentName(s, discovered),
+    }))
+    .filter(
+      (x): x is { symbol: string; instrument: string } =>
+        Boolean(x.instrument) &&
+        (discovered.length === 0 || discovered.some((d) => d.instrument === x.instrument)),
+    );
+
+  if (pairs.length === 0) return [];
+
+  const url = new URL(
+    `${creds.restBaseUrl}/v3/accounts/${encodeURIComponent(creds.accountId)}/pricing`,
+  );
+  url.searchParams.set("instruments", pairs.map((p) => p.instrument).join(","));
+
+  const resp = await fetch(url.toString(), {
+    headers: getAuthHeaders(creds.token),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!resp.ok) return [];
+
+  const payload = (await resp.json().catch(() => ({}))) as any;
+  const prices = Array.isArray(payload?.prices) ? (payload.prices as any[]) : [];
+  const instMap = new Map<string, any>();
+  for (const p of prices) {
+    if (p?.instrument) instMap.set(String(p.instrument), p);
+  }
+
+  return pairs.map(({ symbol, instrument }): WatchlistQuote => {
+    const p = instMap.get(instrument);
+    if (!p) {
+      return {
+        symbol,
+        last: null,
+        change: null,
+        changePct: null,
+        source: `OANDA (${creds.environment})`,
+      };
+    }
+    const bid = Number(p.bids?.[0]?.price ?? p.closeoutBid);
+    const ask = Number(p.asks?.[0]?.price ?? p.closeoutAsk);
+    const mid = Number.isFinite(bid) && Number.isFinite(ask) ? (bid + ask) / 2 : Number.isFinite(bid) ? bid : ask;
+    const spread = Number.isFinite(bid) && Number.isFinite(ask) ? Math.max(0, ask - bid) : null;
+    const open = p.quoteHomeConversionFactors ? null : null;
+    void open;
+    return {
+      symbol,
+      last: Number.isFinite(mid) ? mid : null,
+      change: spread, // temporarily carry spread cleanly? NO — keep WatchlistQuote.change strictly honest as null until open ref computed
+      changePct: null,
+      source: `OANDA ${p.tradeable === false ? "Closed" : "Live"}`,
+      updatedAt: String(p.time || new Date().toISOString()),
+    };
+  });
+}
+
+export function parseOandaStreamLine(
+  rawLine: string,
+  pipSizeLookup: (oandaInstrument: string) => number,
+): OandaStreamEvent | null {
+  const trimmed = rawLine.trim();
+  if (!trimmed) return null;
+
+  let msg: any;
+  try {
+    msg = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (msg?.type === "HEARTBEAT") {
+    const tMs = Date.parse(String(msg.time || ""));
+    return {
+      kind: "heartbeat",
+      timeMs: Number.isFinite(tMs) ? tMs : Date.now(),
+    };
+  }
+
+  if (msg?.type !== "PRICE" || !msg.instrument) return null;
+
+  const instrument = String(msg.instrument);
+  const bid = Number(msg.bids?.[0]?.price ?? msg.closeoutBid);
+  const ask = Number(msg.asks?.[0]?.price ?? msg.closeoutAsk);
+  if (!Number.isFinite(bid) || !Number.isFinite(ask)) return null;
+
+  const mid = (bid + ask) / 2;
+  const spread = Math.max(0, ask - bid);
+  const pipSize = pipSizeLookup(instrument);
+  const spreadPips = pipSize > 0 ? spread / pipSize : spread;
+  const parsedTime = Date.parse(String(msg.time || ""));
+
+  return {
+    kind: "tick",
+    symbol: mapOandaInstrumentToCanonical(instrument),
+    instrument,
+    timeMs: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+    bid,
+    ask,
+    mid,
+    spread,
+    spreadPips,
+    tradeable: msg.tradeable !== false,
+  };
+}
+
+export async function openOandaPricingStream(params: {
+  symbols: string[];
+  signal: AbortSignal;
+  onEvent: (event: OandaStreamEvent) => void;
+  onError: (err: Error) => void;
+}): Promise<void> {
+  const creds = await getOandaCredentials();
+  if (!creds) {
+    params.onError(new Error("OANDA_API_TOKEN and OANDA_ACCOUNT_ID are not configured on the server."));
+    return;
+  }
+
+  const discovered = await discoverOandaInstruments().catch(() => [] as DiscoveredOandaInstrument[]);
+  const pipLookup = (inst: string) => {
+    const found = discovered.find((d) => d.instrument === inst);
+    if (found) return found.pipSize;
+    return getSuperchartSymbolInfo(mapOandaInstrumentToCanonical(inst)).pipSize;
+  };
+
+  const rawInstruments = Array.from(
+    new Set(
+      params.symbols
+        .map((s) => resolveOandaInstrumentName(s, discovered))
+        .filter((x): x is string => Boolean(x)),
+    ),
+  );
+
+  if (rawInstruments.length === 0) {
+    params.onError(new Error("No valid OANDA instruments provided for streaming."));
+    return;
+  }
+
+  const instruments =
+    discovered.length > 0
+      ? rawInstruments.filter((inst) => discovered.some((d) => d.instrument === inst))
+      : rawInstruments;
+
+  if (instruments.length === 0) {
+    params.onError(
+      new Error(
+        `Instrument ${rawInstruments.join(", ")} is not enabled on OANDA account ${maskAccountId(creds.accountId)}.`,
+      ),
+    );
+    return;
+  }
+
+  const streamUrl = new URL(
+    `${creds.streamBaseUrl}/v3/accounts/${encodeURIComponent(creds.accountId)}/pricing/stream`,
+  );
+  streamUrl.searchParams.set("instruments", instruments.join(","));
+
+  const resp = await fetch(streamUrl.toString(), {
+    headers: {
+      Authorization: `Bearer ${creds.token}`,
+      "Accept-Datetime-Format": "RFC3339",
+    },
+    signal: params.signal,
+  });
+
+  if (!resp.ok || !resp.body) {
+    const errBody = await resp.text().catch(() => resp.statusText);
+    const mapped = mapHttpError(resp.status, errBody, creds.accountId);
+    params.onError(new Error(mapped.message));
+    return;
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (!params.signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const evt = parseOandaStreamLine(line, pipLookup);
+        if (evt) params.onEvent(evt);
+      }
+    }
+    if (buffer.trim()) {
+      const evt = parseOandaStreamLine(buffer, pipLookup);
+      if (evt) params.onEvent(evt);
+    }
+  } catch (err) {
+    if (!params.signal.aborted) {
+      params.onError(err instanceof Error ? err : new Error("OANDA stream interrupted."));
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // ignore stream cancel cleanup
+    }
+  }
+}

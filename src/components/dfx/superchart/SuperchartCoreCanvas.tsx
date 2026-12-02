@@ -75,7 +75,8 @@ interface SuperchartCoreCanvasProps {
   onAddAlertAtPrice: (price: number) => void;
   onOpenSettings: () => void;
   onOpenGoToDate: () => void;
-  lastBidAsk?: { bid?: number; ask?: number } | null;
+  onNeedEarlierHistory?: () => void;
+  lastBidAsk?: { bid?: number; ask?: number; spread?: number; spreadPips?: number } | null;
   isLiveStreaming: boolean;
   chartRefOut?: React.MutableRefObject<IChartApi | null>;
 }
@@ -134,6 +135,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     onAddAlertAtPrice,
     onOpenSettings,
     onOpenGoToDate,
+    onNeedEarlierHistory,
     lastBidAsk,
     isLiveStreaming,
     chartRefOut,
@@ -145,6 +147,10 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
   const mainSeriesRef = useRef<ISeriesApi<any> | null>(null);
   const extraSeriesRef = useRef<ISeriesApi<any>[]>([]);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const bidAskLinesRef = useRef<IPriceLine[]>([]);
+  const needEarlierRef = useRef(onNeedEarlierHistory);
+  needEarlierRef.current = onNeedEarlierHistory;
+  const lastHistoryFetchMsRef = useRef(0);
 
   const [hoveredCandle, setHoveredCandle] = useState<CandleBar | null>(null);
   const [countdownText, setCountdownText] = useState<string>("");
@@ -828,7 +834,16 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     chartRef.current = chart;
     if (chartRefOut) chartRefOut.current = chart;
 
-    chart.timeScale().subscribeVisibleLogicalRangeChange(() => renderOverlay());
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      renderOverlay();
+      if (range && range.from < 3 && displayRef.current.length >= 25) {
+        const nowMs = Date.now();
+        if (nowMs - lastHistoryFetchMsRef.current > 2500) {
+          lastHistoryFetchMsRef.current = nowMs;
+          needEarlierRef.current?.();
+        }
+      }
+    });
     chart.subscribeCrosshairMove((param) => {
       if (param.time && mainSeriesRef.current) {
         const sData = param.seriesData.get(mainSeriesRef.current) as any;
@@ -867,6 +882,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       ro.disconnect();
       extraSeriesRef.current = [];
       priceLinesRef.current = [];
+      bidAskLinesRef.current = [];
       mainSeriesRef.current = null;
       chart.remove();
       chartRef.current = null;
@@ -1037,18 +1053,6 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       extraSeriesRef.current.push(cs);
     }
 
-    // Bid / Ask lines when available
-    if (prefs.showBidAsk && lastBidAsk?.bid) {
-      priceLinesRef.current.push(
-        mainSeries.createPriceLine({ price: lastBidAsk.bid, color: "#089981", lineWidth: 1, lineStyle: 1, title: "BID" }),
-      );
-    }
-    if (prefs.showBidAsk && lastBidAsk?.ask) {
-      priceLinesRef.current.push(
-        mainSeries.createPriceLine({ price: lastBidAsk.ask, color: "#F23645", lineWidth: 1, lineStyle: 1, title: "ASK" }),
-      );
-    }
-
     // Virtual Paper Trades markers & SL/TP lines
     const symTrades = virtualTrades.filter((t) => t.symbol === symbol);
     if (symTrades.length > 0) {
@@ -1085,10 +1089,8 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     customStudyResult,
     displayCandles,
     indicatorOutputs,
-    lastBidAsk,
     prefs.bearColor,
     prefs.bullColor,
-    prefs.showBidAsk,
     prefs.showVolume,
     prefs.wickBearColor,
     prefs.wickBullColor,
@@ -1097,6 +1099,27 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     symbol,
     virtualTrades,
   ]);
+
+  // O(1) Bid / Ask horizontal lines without rebuilding series on ticks
+  useEffect(() => {
+    const ms = mainSeriesRef.current;
+    if (!ms) return;
+    for (const pl of bidAskLinesRef.current) {
+      try { ms.removePriceLine(pl); } catch {}
+    }
+    bidAskLinesRef.current = [];
+
+    if (prefs.showBidAsk && lastBidAsk?.bid) {
+      bidAskLinesRef.current.push(
+        ms.createPriceLine({ price: lastBidAsk.bid, color: "#089981", lineWidth: 1, lineStyle: 1, title: "BID" }),
+      );
+    }
+    if (prefs.showBidAsk && lastBidAsk?.ask) {
+      bidAskLinesRef.current.push(
+        ms.createPriceLine({ price: lastBidAsk.ask, color: "#F23645", lineWidth: 1, lineStyle: 1, title: "ASK" }),
+      );
+    }
+  }, [lastBidAsk, prefs.showBidAsk, candles, chartType]);
 
   useEffect(() => {
     renderOverlay();
@@ -1415,6 +1438,17 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
               <span>H <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.high.toFixed(symInfo.decimals)}</strong></span>
               <span>L <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.low.toFixed(symInfo.decimals)}</strong></span>
               <span>C <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.close.toFixed(symInfo.decimals)}</strong></span>
+            </div>
+          )}
+          {lastBidAsk?.bid !== undefined && lastBidAsk?.ask !== undefined && (
+            <div style={{ fontFamily: "monospace", display: "flex", gap: 6, fontSize: 11, opacity: 0.9 }}>
+              <span style={{ color: "#089981" }}>Bid {lastBidAsk.bid.toFixed(symInfo.decimals)}</span>
+              <span style={{ color: "#F23645" }}>Ask {lastBidAsk.ask.toFixed(symInfo.decimals)}</span>
+              {lastBidAsk.spreadPips !== undefined && (
+                <span style={{ color: "var(--tv-text-muted)" }}>
+                  Spr {lastBidAsk.spreadPips.toFixed(1)}p
+                </span>
+              )}
             </div>
           )}
         </div>
