@@ -18,10 +18,18 @@ export interface LiveQuoteTick {
   source: string;
 }
 
+export type StreamConnectionStatus =
+  | "connected"
+  | "connecting"
+  | "reconnecting"
+  | "error"
+  | "disconnected"
+  | "rest-polling";
+
 export interface StreamHandlers {
   onCandleUpdate: (bar: CandleBar) => void;
   onTickUpdate?: (tick: LiveQuoteTick) => void;
-  onStatusChange: (status: "connected" | "connecting" | "disconnected" | "rest-polling") => void;
+  onStatusChange: (status: StreamConnectionStatus) => void;
   onErrorMessage?: (message: string) => void;
   preferredProvider?: DataProviderId;
 }
@@ -47,7 +55,7 @@ const BINANCE_WS_TF: Partial<Record<SuperchartTimeframe, string>> = {
  */
 export function mergeLiveTickIntoCandles(
   prev: CandleBar[],
-  tick: { mid: number; timeMs: number },
+  tick: { mid: number; timeMs: number; source?: string },
   timeframe: SuperchartTimeframe,
 ): CandleBar[] {
   const secPerBar = Math.max(1, tfSeconds(timeframe));
@@ -55,9 +63,19 @@ export function mergeLiveTickIntoCandles(
   if (!Number.isFinite(tickSec) || !Number.isFinite(tick.mid)) return prev;
 
   const price = tick.mid;
+  const isOandaTick = Boolean(tick.source && tick.source.startsWith("OANDA"));
   if (prev.length === 0) {
     const startSec = Math.floor(tickSec / secPerBar) * secPerBar;
-    return [{ time: startSec, open: price, high: price, low: price, close: price, volume: 1 }];
+    return [
+      {
+        time: startSec,
+        open: price,
+        high: price,
+        low: price,
+        close: price,
+        ...(isOandaTick ? { volume: 1 } : {}),
+      },
+    ];
   }
 
   const last = prev[prev.length - 1]!;
@@ -66,13 +84,14 @@ export function mergeLiveTickIntoCandles(
     return prev;
   }
 
+  const hasVolume = last.volume !== undefined || isOandaTick;
   if (tickSec < last.time + secPerBar) {
     const updatedLast: CandleBar = {
       ...last,
       high: Math.max(last.high, price),
       low: Math.min(last.low, price),
       close: price,
-      volume: (last.volume ?? 0) + 1,
+      ...(hasVolume ? { volume: (last.volume ?? 0) + 1 } : {}),
     };
     return prev.slice(0, -1).concat(updatedLast);
   }
@@ -88,7 +107,7 @@ export function mergeLiveTickIntoCandles(
       high: Math.max(last.high, price),
       low: Math.min(last.low, price),
       close: price,
-      volume: (last.volume ?? 0) + 1,
+      ...(hasVolume ? { volume: (last.volume ?? 0) + 1 } : {}),
     });
   }
 
@@ -98,7 +117,7 @@ export function mergeLiveTickIntoCandles(
     high: price,
     low: price,
     close: price,
-    volume: 1,
+    ...(hasVolume ? { volume: 1 } : {}),
   };
   return [...prev, nextBar];
 }
@@ -181,6 +200,7 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
 
   const canonical = normalizeCanonicalSymbol(symbol);
   let closed = false;
+  let fatalStop = false;
   let ws: WebSocket | null = null;
   let es: EventSource | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -216,6 +236,8 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
   const handlePayload = (payload: any, transportSource: string) => {
     if (closed || !payload) return;
     if (payload.type === "tick" || payload.kind === "tick") {
+      attempts = 0;
+      handlers.onStatusChange("connected");
       handlers.onTickUpdate?.({
         symbol: String(payload.symbol || canonical),
         bid: Number(payload.bid),
@@ -227,41 +249,58 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
         tradeable: payload.tradeable !== false,
         source: transportSource,
       });
+    } else if (payload.type === "heartbeat") {
+      attempts = 0;
+      handlers.onStatusChange("connected");
     } else if (payload.type === "status") {
-      if (payload.status === "connecting" || payload.status === "reconnecting") {
+      if (payload.status === "connected") {
+        attempts = 0;
+        handlers.onStatusChange("connected");
+      } else if (payload.status === "connecting") {
         handlers.onStatusChange("connecting");
-      } else if (payload.status === "error" && payload.message) {
-        handlers.onErrorMessage?.(String(payload.message));
+      } else if (payload.status === "reconnecting") {
+        handlers.onStatusChange("reconnecting");
+        if (payload.message) handlers.onErrorMessage?.(String(payload.message));
+      } else if (payload.status === "error") {
+        if (payload.fatal) fatalStop = true;
+        handlers.onStatusChange("error");
+        if (payload.message) handlers.onErrorMessage?.(String(payload.message));
       }
     }
   };
 
   const scheduleRetry = (useSse: boolean) => {
-    if (closed || attempts >= 8) {
-      handlers.onStatusChange("disconnected");
+    if (closed || fatalStop || attempts >= 8) {
+      handlers.onStatusChange(fatalStop ? "error" : "disconnected");
       return;
     }
     const delayMs = Math.min(15000, 1000 * Math.pow(2, attempts));
     attempts++;
+    handlers.onStatusChange("reconnecting");
     reconnectTimer = setTimeout(() => {
-      if (closed) return;
+      if (closed || fatalStop) return;
       if (useSse) connectSse();
       else connectWs();
     }, delayMs);
   };
 
   const connectSse = () => {
-    if (closed || typeof EventSource === "undefined") {
-      handlers.onStatusChange("rest-polling");
+    if (closed || fatalStop || typeof EventSource === "undefined") {
+      handlers.onStatusChange(fatalStop ? "error" : "rest-polling");
       return;
     }
     cleanupTransport();
     handlers.onStatusChange("connecting");
     try {
       es = new EventSource(`/api/oanda/stream?symbols=${encodeURIComponent(canonical)}`);
+      es.addEventListener("status", (evt) => {
+        try {
+          handlePayload({ type: "status", ...JSON.parse((evt as MessageEvent).data) }, "OANDA SSE");
+        } catch {
+          // ignore
+        }
+      });
       es.addEventListener("tick", (evt) => {
-        attempts = 0;
-        handlers.onStatusChange("connected");
         try {
           handlePayload(JSON.parse((evt as MessageEvent).data), "OANDA SSE");
         } catch {
@@ -277,12 +316,17 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
         if (typeof raw === "string") {
           try {
             const parsed = JSON.parse(raw);
+            if (parsed?.fatal) fatalStop = true;
             if (parsed?.message) handlers.onErrorMessage?.(String(parsed.message));
           } catch {
             // ignore generic EventSource error event
           }
         }
         cleanupTransport();
+        if (fatalStop) {
+          handlers.onStatusChange("error");
+          return;
+        }
         scheduleRetry(false); // retry primary WS upgrade on reconnect cycle
       });
     } catch {
@@ -291,7 +335,7 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
   };
 
   const connectWs = () => {
-    if (closed || typeof WebSocket === "undefined") {
+    if (closed || fatalStop || typeof WebSocket === "undefined") {
       connectSse();
       return;
     }
@@ -307,7 +351,6 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
         if (closed) return;
         wsEverOpened = true;
         attempts = 0;
-        handlers.onStatusChange("connected");
         pingTimer = setInterval(() => {
           if (ws?.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "ping" }));
@@ -326,6 +369,10 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
       ws.onclose = () => {
         if (closed) return;
         cleanupTransport();
+        if (fatalStop) {
+          handlers.onStatusChange("error");
+          return;
+        }
         // If edge server (e.g. Vercel serverless) doesn't accept WS upgrades, seamlessly fall back to SSE
         if (!wsEverOpened) {
           connectSse();

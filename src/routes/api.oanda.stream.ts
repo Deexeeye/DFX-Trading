@@ -35,6 +35,9 @@ export const Route = createFileRoute("/api/oanda/stream")({
             openOandaPricingStream({
               symbols,
               signal: controller.signal,
+              onOpen: () => {
+                sendEvent("status", { status: "connected", symbols });
+              },
               onEvent: (ev) => {
                 if (ev.kind === "heartbeat") {
                   sendEvent("heartbeat", { timeMs: ev.timeMs });
@@ -43,7 +46,15 @@ export const Route = createFileRoute("/api/oanda/stream")({
                 }
               },
               onError: (err) => {
-                sendEvent("error", { message: err.message });
+                const msg = err.message || "OANDA stream error";
+                const fatal =
+                  msg.includes("not configured") ||
+                  msg.includes("authentication failed") ||
+                  msg.includes("not enabled on OANDA account") ||
+                  msg.includes("No valid OANDA instruments") ||
+                  msg.includes("was not found");
+                sendEvent("status", { status: "error", fatal, message: msg });
+                sendEvent("error", { message: msg, fatal });
                 try {
                   streamController.close();
                 } catch {

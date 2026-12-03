@@ -104,13 +104,13 @@ async function readLocalEnvFallback(): Promise<Record<string, string>> {
     for (const fileName of [".env", ".env.local"]) {
       const fullPath = path.join(cwd, fileName);
       if (!fs.existsSync(fullPath)) continue;
-      const content = fs.readFileSync(fullPath, "utf8");
+      const content = fs.readFileSync(fullPath, "utf8").replace(/^\uFEFF/, "");
       for (const rawLine of content.split(/\r?\n/)) {
         const line = rawLine.trim();
         if (!line || line.startsWith("#")) continue;
         const eq = line.indexOf("=");
         if (eq <= 0) continue;
-        const k = line.slice(0, eq).trim();
+        const k = line.slice(0, eq).replace(/^\uFEFF/, "").trim();
         let v = line.slice(eq + 1).trim();
         if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
           v = v.slice(1, -1);
@@ -140,9 +140,9 @@ export function maskAccountId(accountId: string): string {
 
 export async function getOandaCredentials(): Promise<OandaCredentials | null> {
   const envObj = typeof process !== "undefined" ? process.env : {};
-  let token = envObj["OANDA_API_TOKEN"]?.trim() ?? "";
-  let accountId = envObj["OANDA_ACCOUNT_ID"]?.trim() ?? "";
-  let envNameRaw = envObj["OANDA_ENVIRONMENT"]?.trim().toLowerCase() ?? "";
+  let token = (envObj["OANDA_API_TOKEN"] ?? envObj["\uFEFFOANDA_API_TOKEN"])?.trim() ?? "";
+  let accountId = (envObj["OANDA_ACCOUNT_ID"] ?? envObj["\uFEFFOANDA_ACCOUNT_ID"])?.trim() ?? "";
+  let envNameRaw = (envObj["OANDA_ENVIRONMENT"] ?? envObj["\uFEFFOANDA_ENVIRONMENT"])?.trim().toLowerCase() ?? "";
 
   if (!token || !accountId || !envNameRaw) {
     const fileVars = await readLocalEnvFallback();
@@ -339,6 +339,26 @@ export async function getOandaAccountStatus(): Promise<OandaHealthStatus> {
   }
 }
 
+async function fetchWithRateLimitRetry(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<Response> {
+  const resp = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (resp.status === 429) {
+    const retryAfterSec = Number(resp.headers.get("retry-after") || "1");
+    await delay(Math.min(2000, Math.max(300, retryAfterSec * 1000)));
+    return fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  }
+  return resp;
+}
+
 export async function discoverOandaInstruments(forceRefresh = false): Promise<DiscoveredOandaInstrument[]> {
   const creds = await getOandaCredentials();
   if (!creds) return [];
@@ -354,12 +374,10 @@ export async function discoverOandaInstruments(forceRefresh = false): Promise<Di
     return cachedInstruments.items;
   }
 
-  const res = await fetch(
+  const res = await fetchWithRateLimitRetry(
     `${creds.restBaseUrl}/v3/accounts/${encodeURIComponent(creds.accountId)}/instruments`,
-    {
-      headers: getAuthHeaders(creds.token),
-      signal: AbortSignal.timeout(12000),
-    },
+    getAuthHeaders(creds.token),
+    12000,
   );
   const body = (await res.json().catch(() => ({}))) as any;
   if (!res.ok) {
@@ -485,8 +503,20 @@ export async function fetchOandaHistoricalCandles(params: {
     return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
   };
 
+  const nowSec = Math.floor(Date.now() / 1000);
   const startSec = parseIsoEdge(params.startDate, false);
-  const endSec = parseIsoEdge(params.endDate, true);
+  const rawEndSec = parseIsoEdge(params.endDate, true);
+  // OANDA V20 rejects 'to' timestamps in the future with HTTP 400
+  const endSec = rawEndSec !== null && rawEndSec < nowSec - 2 ? rawEndSec : null;
+
+  if (startSec !== null && startSec > nowSec) {
+    return {
+      ok: true,
+      candles: [],
+      providerUsed: `OANDA ${creds.environment === "live" ? "Live" : "Practice"}`,
+      earliestAvailableDate: null,
+    };
+  }
 
   let cursorToSec = endSec;
   const collected = new Map<number, CandleBar>();
@@ -502,23 +532,11 @@ export async function fetchOandaHistoricalCandles(params: {
     url.searchParams.set("granularity", gran.granularity);
     url.searchParams.set("price", "M");
     url.searchParams.set("count", String(batchCount));
-    if (cursorToSec !== null) {
+    if (cursorToSec !== null && cursorToSec < nowSec - 2) {
       url.searchParams.set("to", new Date(cursorToSec * 1000).toISOString());
     }
 
-    let resp = await fetch(url.toString(), {
-      headers: getAuthHeaders(creds.token),
-      signal: AbortSignal.timeout(15000),
-    });
-
-    if (resp.status === 429) {
-      const retryAfterSec = Number(resp.headers.get("retry-after") || "1");
-      await delay(Math.min(2000, Math.max(300, retryAfterSec * 1000)));
-      resp = await fetch(url.toString(), {
-        headers: getAuthHeaders(creds.token),
-        signal: AbortSignal.timeout(15000),
-      });
-    }
+    const resp = await fetchWithRateLimitRetry(url.toString(), getAuthHeaders(creds.token), 15000);
 
     const body = (await resp.json().catch(() => ({}))) as any;
     if (!resp.ok) {
@@ -600,74 +618,162 @@ export async function fetchOandaHistoricalCandles(params: {
   };
 }
 
-export async function fetchOandaPricingSnapshot(symbols: string[]): Promise<WatchlistQuote[]> {
+export interface OandaPricingQuoteDetail {
+  symbol: string;
+  instrument: string;
+  bid: number | null;
+  ask: number | null;
+  mid: number | null;
+  spread: number | null;
+  spreadPips: number | null;
+  tradeable: boolean;
+  time: string | null;
+}
+
+export async function fetchOandaDetailedPricing(symbols: string[]): Promise<{
+  ok: boolean;
+  environment: OandaEnvironment;
+  quotes: OandaPricingQuoteDetail[];
+  unavailableSymbols: string[];
+  error?: string;
+}> {
   const creds = await getOandaCredentials();
-  if (!creds || symbols.length === 0) return [];
+  if (!creds) {
+    return {
+      ok: false,
+      environment: "practice",
+      quotes: [],
+      unavailableSymbols: symbols.map((s) => normalizeCanonicalSymbol(s)),
+      error: "OANDA_API_TOKEN and OANDA_ACCOUNT_ID must be configured in server environment variables.",
+    };
+  }
+  if (symbols.length === 0) {
+    return { ok: true, environment: creds.environment, quotes: [], unavailableSymbols: [] };
+  }
 
   let discovered: DiscoveredOandaInstrument[] = [];
   try {
     discovered = await discoverOandaInstruments();
-  } catch {
-    return [];
+  } catch (err) {
+    return {
+      ok: false,
+      environment: creds.environment,
+      quotes: [],
+      unavailableSymbols: symbols.map((s) => normalizeCanonicalSymbol(s)),
+      error: err instanceof Error ? err.message : "Failed to load OANDA instruments.",
+    };
   }
 
-  const pairs = symbols
-    .map((s) => ({
-      symbol: normalizeCanonicalSymbol(s),
-      instrument: resolveOandaInstrumentName(s, discovered),
-    }))
-    .filter(
-      (x): x is { symbol: string; instrument: string } =>
-        Boolean(x.instrument) &&
-        (discovered.length === 0 || discovered.some((d) => d.instrument === x.instrument)),
-    );
+  const unavailableSymbols: string[] = [];
+  const pairs: { symbol: string; instrument: string; pipSize: number }[] = [];
 
-  if (pairs.length === 0) return [];
+  for (const rawSym of symbols) {
+    const canonical = normalizeCanonicalSymbol(rawSym);
+    const instrument = resolveOandaInstrumentName(rawSym, discovered);
+    const instMeta = instrument ? discovered.find((d) => d.instrument === instrument) : undefined;
+    if (!instrument || (discovered.length > 0 && !instMeta)) {
+      unavailableSymbols.push(canonical);
+      continue;
+    }
+    if (!pairs.some((p) => p.instrument === instrument)) {
+      const pipSize = instMeta?.pipSize ?? getSuperchartSymbolInfo(canonical).pipSize;
+      pairs.push({ symbol: canonical, instrument, pipSize });
+    }
+  }
+
+  if (pairs.length === 0) {
+    return {
+      ok: true,
+      environment: creds.environment,
+      quotes: [],
+      unavailableSymbols,
+    };
+  }
 
   const url = new URL(
     `${creds.restBaseUrl}/v3/accounts/${encodeURIComponent(creds.accountId)}/pricing`,
   );
   url.searchParams.set("instruments", pairs.map((p) => p.instrument).join(","));
 
-  const resp = await fetch(url.toString(), {
-    headers: getAuthHeaders(creds.token),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!resp.ok) return [];
-
+  const resp = await fetchWithRateLimitRetry(url.toString(), getAuthHeaders(creds.token), 8000);
   const payload = (await resp.json().catch(() => ({}))) as any;
+  if (!resp.ok) {
+    const mapped = mapHttpError(resp.status, String(payload?.errorMessage || resp.statusText), creds.accountId);
+    return {
+      ok: false,
+      environment: creds.environment,
+      quotes: [],
+      unavailableSymbols,
+      error: mapped.message,
+    };
+  }
+
   const prices = Array.isArray(payload?.prices) ? (payload.prices as any[]) : [];
   const instMap = new Map<string, any>();
   for (const p of prices) {
     if (p?.instrument) instMap.set(String(p.instrument), p);
   }
 
-  return pairs.map(({ symbol, instrument }): WatchlistQuote => {
+  const quotes: OandaPricingQuoteDetail[] = pairs.map(({ symbol, instrument, pipSize }) => {
     const p = instMap.get(instrument);
     if (!p) {
       return {
         symbol,
-        last: null,
-        change: null,
-        changePct: null,
-        source: `OANDA (${creds.environment})`,
+        instrument,
+        bid: null,
+        ask: null,
+        mid: null,
+        spread: null,
+        spreadPips: null,
+        tradeable: false,
+        time: null,
       };
     }
-    const bid = Number(p.bids?.[0]?.price ?? p.closeoutBid);
-    const ask = Number(p.asks?.[0]?.price ?? p.closeoutAsk);
-    const mid = Number.isFinite(bid) && Number.isFinite(ask) ? (bid + ask) / 2 : Number.isFinite(bid) ? bid : ask;
-    const spread = Number.isFinite(bid) && Number.isFinite(ask) ? Math.max(0, ask - bid) : null;
-    const open = p.quoteHomeConversionFactors ? null : null;
-    void open;
+    const bidRaw = Number(p.bids?.[0]?.price ?? p.closeoutBid);
+    const askRaw = Number(p.asks?.[0]?.price ?? p.closeoutAsk);
+    const bid = Number.isFinite(bidRaw) ? bidRaw : null;
+    const ask = Number.isFinite(askRaw) ? askRaw : null;
+    const mid = bid !== null && ask !== null ? (bid + ask) / 2 : bid ?? ask;
+    const spread = bid !== null && ask !== null ? Math.max(0, ask - bid) : null;
+    const spreadPips = spread !== null && pipSize > 0 ? spread / pipSize : spread;
     return {
       symbol,
-      last: Number.isFinite(mid) ? mid : null,
-      change: spread, // temporarily carry spread cleanly? NO — keep WatchlistQuote.change strictly honest as null until open ref computed
-      changePct: null,
-      source: `OANDA ${p.tradeable === false ? "Closed" : "Live"}`,
-      updatedAt: String(p.time || new Date().toISOString()),
+      instrument,
+      bid,
+      ask,
+      mid,
+      spread,
+      spreadPips,
+      tradeable: p.tradeable !== false,
+      time: p.time ? String(p.time) : null,
     };
   });
+
+  return {
+    ok: true,
+    environment: creds.environment,
+    quotes,
+    unavailableSymbols,
+  };
+}
+
+export async function fetchOandaPricingSnapshot(symbols: string[]): Promise<WatchlistQuote[]> {
+  const detailed = await fetchOandaDetailedPricing(symbols);
+  if (!detailed.ok || detailed.quotes.length === 0) return [];
+
+  return detailed.quotes.map((q): WatchlistQuote => ({
+    symbol: q.symbol,
+    last: q.mid,
+    bid: q.bid,
+    ask: q.ask,
+    spread: q.spread,
+    spreadPips: q.spreadPips,
+    tradeable: q.tradeable,
+    change: null,
+    changePct: null,
+    source: `OANDA ${q.tradeable ? "Live" : "Closed"}`,
+    ...(q.time ? { updatedAt: q.time } : {}),
+  }));
 }
 
 export function parseOandaStreamLine(
@@ -722,6 +828,7 @@ export function parseOandaStreamLine(
 export async function openOandaPricingStream(params: {
   symbols: string[];
   signal: AbortSignal;
+  onOpen?: () => void;
   onEvent: (event: OandaStreamEvent) => void;
   onError: (err: Error) => void;
 }): Promise<void> {
@@ -784,6 +891,8 @@ export async function openOandaPricingStream(params: {
     params.onError(new Error(mapped.message));
     return;
   }
+
+  params.onOpen?.();
 
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();

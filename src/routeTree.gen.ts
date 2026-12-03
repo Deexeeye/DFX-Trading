@@ -33,6 +33,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as ApiOandaCandlesRouteImport } from './routes/api.oanda.candles'
 import { Route as ApiOandaHealthRouteImport } from './routes/api.oanda.health'
 import { Route as ApiOandaInstrumentsRouteImport } from './routes/api.oanda.instruments'
+import { Route as ApiOandaPricingRouteImport } from './routes/api.oanda.pricing'
 import { Route as ApiOandaStreamRouteImport } from './routes/api.oanda.stream'
 
 const IndexRoute = IndexRouteImport.update({
@@ -158,6 +159,11 @@ const ApiOandaInstrumentsRoute = ApiOandaInstrumentsRouteImport.update({
   path: '/api/oanda/instruments',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOandaPricingRoute = ApiOandaPricingRouteImport.update({
+  id: '/api/oanda/pricing',
+  path: '/api/oanda/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOandaStreamRoute = ApiOandaStreamRouteImport.update({
   id: '/api/oanda/stream',
   path: '/api/oanda/stream',
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/api/oanda/candles': typeof ApiOandaCandlesRoute
   '/api/oanda/health': typeof ApiOandaHealthRoute
   '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
+  '/api/oanda/pricing': typeof ApiOandaPricingRoute
   '/api/oanda/stream': typeof ApiOandaStreamRoute
 }
 export interface FileRoutesByTo {
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/api/oanda/candles': typeof ApiOandaCandlesRoute
   '/api/oanda/health': typeof ApiOandaHealthRoute
   '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
+  '/api/oanda/pricing': typeof ApiOandaPricingRoute
   '/api/oanda/stream': typeof ApiOandaStreamRoute
 }
 export interface FileRoutesById {
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   '/api/oanda/candles': typeof ApiOandaCandlesRoute
   '/api/oanda/health': typeof ApiOandaHealthRoute
   '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
+  '/api/oanda/pricing': typeof ApiOandaPricingRoute
   '/api/oanda/stream': typeof ApiOandaStreamRoute
 }
 export interface FileRouteTypes {
@@ -270,6 +279,7 @@ export interface FileRouteTypes {
     | '/api/oanda/candles'
     | '/api/oanda/health'
     | '/api/oanda/instruments'
+    | '/api/oanda/pricing'
     | '/api/oanda/stream'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -296,6 +306,7 @@ export interface FileRouteTypes {
     | '/api/oanda/candles'
     | '/api/oanda/health'
     | '/api/oanda/instruments'
+    | '/api/oanda/pricing'
     | '/api/oanda/stream'
   id:
     | '__root__'
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '/api/oanda/candles'
     | '/api/oanda/health'
     | '/api/oanda/instruments'
+    | '/api/oanda/pricing'
     | '/api/oanda/stream'
   fileRoutesById: FileRoutesById
 }
@@ -336,6 +348,7 @@ export interface RootRouteChildren {
   ApiOandaCandlesRoute: typeof ApiOandaCandlesRoute
   ApiOandaHealthRoute: typeof ApiOandaHealthRoute
   ApiOandaInstrumentsRoute: typeof ApiOandaInstrumentsRoute
+  ApiOandaPricingRoute: typeof ApiOandaPricingRoute
   ApiOandaStreamRoute: typeof ApiOandaStreamRoute
 }
 
@@ -509,6 +522,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOandaInstrumentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/oanda/pricing': {
+      id: '/api/oanda/pricing'
+      path: '/api/oanda/pricing'
+      fullPath: '/api/oanda/pricing'
+      preLoaderRoute: typeof ApiOandaPricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/oanda/stream': {
       id: '/api/oanda/stream'
       path: '/api/oanda/stream'
@@ -576,6 +596,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOandaCandlesRoute: ApiOandaCandlesRoute,
   ApiOandaHealthRoute: ApiOandaHealthRoute,
   ApiOandaInstrumentsRoute: ApiOandaInstrumentsRoute,
+  ApiOandaPricingRoute: ApiOandaPricingRoute,
   ApiOandaStreamRoute: ApiOandaStreamRoute,
 }
 export const routeTree = rootRouteImport

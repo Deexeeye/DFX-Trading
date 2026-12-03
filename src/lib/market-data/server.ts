@@ -7,12 +7,14 @@ import {
 } from "@/components/dfx/superchart/types";
 import {
   discoverOandaInstruments,
+  fetchOandaDetailedPricing,
   fetchOandaHistoricalCandles,
   fetchOandaPricingSnapshot,
   getOandaAccountStatus,
   getOandaCredentials,
   resolveOandaInstrumentName,
   type OandaHealthStatus,
+  type OandaPricingQuoteDetail,
 } from "./oanda.server";
 
 export interface SuperchartCandleRequest {
@@ -612,6 +614,20 @@ export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
 export const fetchOandaAccountInfo = createServerFn({ method: "GET" }).handler(
   async (): Promise<OandaHealthStatus> => getOandaAccountStatus(),
 );
+
+export const fetchOandaSymbolPricing = createServerFn({ method: "POST" })
+  .validator((req: { symbols: string[] }) => req)
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      ok: boolean;
+      environment: "practice" | "live";
+      quotes: OandaPricingQuoteDetail[];
+      unavailableSymbols: string[];
+      error?: string;
+    }> => fetchOandaDetailedPricing(data.symbols),
+  );
 
 export const fetchOandaInstrumentsList = createServerFn({ method: "GET" }).handler(
   async (): Promise<{

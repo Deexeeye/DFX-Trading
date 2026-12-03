@@ -16,7 +16,10 @@ import {
   TrendingUp,
   ChevronDown,
   Camera,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
+import type { StreamConnectionStatus } from "@/lib/superchart/streaming";
 import {
   ALL_TIMEFRAMES,
   resolveSymbolMeta,
@@ -54,6 +57,10 @@ interface TopToolbarProps {
   rightPanelTab: "watchlist" | "trade" | "stats" | null;
   onToggleTradePanel: () => void;
   providerStatusLabel: string;
+  streamStatus?: StreamConnectionStatus;
+  streamError?: string | null;
+  loadingCandles?: boolean;
+  tradeable?: boolean;
 }
 
 const SERIES_TYPES: { id: ChartSeriesType; label: string }[] = [
@@ -95,10 +102,38 @@ export function TopToolbar({
   rightPanelTab,
   onToggleTradePanel,
   providerStatusLabel,
+  streamStatus = "disconnected",
+  streamError,
+  loadingCandles,
+  tradeable,
 }: TopToolbarProps) {
   const [chartTypeMenuPos, setChartTypeMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [moreMenuPos, setMoreMenuPos] = useState<{ top: number; right: number } | null>(null);
   const symMeta = resolveSymbolMeta(symbol);
+  const statusColor = replayActive
+    ? "#2962FF"
+    : streamStatus === "connected"
+      ? tradeable === false
+        ? "#F59E0B"
+        : "#089981"
+      : streamStatus === "connecting" || streamStatus === "reconnecting"
+        ? "#F59E0B"
+        : streamStatus === "error"
+          ? "#F23645"
+          : "#94a3b8";
+  const statusText = replayActive
+    ? "Replay"
+    : streamStatus === "connected"
+      ? tradeable === false
+        ? "Closed"
+        : "Live"
+      : streamStatus === "connecting"
+        ? "Connecting"
+        : streamStatus === "reconnecting"
+          ? "Reconnecting"
+          : streamStatus === "error"
+            ? "Error"
+            : "Offline";
 
   return (
     <header className="btl-topbar">
@@ -292,9 +327,25 @@ export function TopToolbar({
           type="button"
           className="btl-btn-outline"
           onClick={onOpenDataFeed}
-          title="Historical Market Data Feed & CSV Upload (2000–Present)"
+          title={streamError || "Historical Market Data Feed & Live Status"}
         >
-          <Database size={13} style={{ color: "#FF3D00" }} />
+          {loadingCandles ? (
+            <Loader2 size={12} className="animate-spin" style={{ color: "#FF3D00" }} />
+          ) : streamStatus === "error" ? (
+            <AlertCircle size={12} style={{ color: statusColor }} />
+          ) : (
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: "50%",
+                background: statusColor,
+                display: "inline-block",
+              }}
+            />
+          )}
+          <span>{statusText}</span>
+          <span style={{ opacity: 0.45 }}>·</span>
           <span>{providerStatusLabel}</span>
         </button>
 

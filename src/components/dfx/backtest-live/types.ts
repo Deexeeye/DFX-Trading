@@ -175,6 +175,60 @@ export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
     },
   },
   {
+    symbol: "AUDUSD",
+    displayName: "Australian Dollar / US Dollar",
+    assetClass: "FX",
+    decimals: 5,
+    pipSize: 0.0001,
+    contractSize: 100000,
+    earliestNote: "OANDA Demo Practice or configured provider / CSV",
+    badgeCode: "AU",
+    badgeColor: "#059669",
+    providers: {
+      oanda: "AUD_USD",
+      twelveData: "AUD/USD",
+      polygon: "C:AUDUSD",
+      alphaVantage: { from: "AUD", to: "USD" },
+      eodhd: "AUDUSD.FOREX",
+    },
+  },
+  {
+    symbol: "USDCAD",
+    displayName: "US Dollar / Canadian Dollar",
+    assetClass: "FX",
+    decimals: 5,
+    pipSize: 0.0001,
+    contractSize: 100000,
+    earliestNote: "OANDA Demo Practice or configured provider / CSV",
+    badgeCode: "UC",
+    badgeColor: "#e11d48",
+    providers: {
+      oanda: "USD_CAD",
+      twelveData: "USD/CAD",
+      polygon: "C:USDCAD",
+      alphaVantage: { from: "USD", to: "CAD" },
+      eodhd: "USDCAD.FOREX",
+    },
+  },
+  {
+    symbol: "NZDUSD",
+    displayName: "New Zealand Dollar / US Dollar",
+    assetClass: "FX",
+    decimals: 5,
+    pipSize: 0.0001,
+    contractSize: 100000,
+    earliestNote: "OANDA Demo Practice or configured provider / CSV",
+    badgeCode: "NU",
+    badgeColor: "#0d9488",
+    providers: {
+      oanda: "NZD_USD",
+      twelveData: "NZD/USD",
+      polygon: "C:NZDUSD",
+      alphaVantage: { from: "NZD", to: "USD" },
+      eodhd: "NZDUSD.FOREX",
+    },
+  },
+  {
     symbol: "NAS100",
     displayName: "Nasdaq 100 Index",
     assetClass: "Index",
@@ -368,6 +422,11 @@ export interface BacktestStats {
 export interface WatchlistQuote {
   symbol: string;
   last: number | null;
+  bid?: number | null;
+  ask?: number | null;
+  spread?: number | null;
+  spreadPips?: number | null;
+  tradeable?: boolean;
   change: number | null;
   changePct: number | null;
   source: string;

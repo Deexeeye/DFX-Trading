@@ -157,7 +157,7 @@ export function WatchlistPanel({
               <div className="btl-watchlist-cols">
                 <span>Symbol</span>
                 <span style={{ textAlign: "right" }}>Last</span>
-                <span style={{ textAlign: "right" }}>Chg</span>
+                <span style={{ textAlign: "right" }}>Chg / Spr</span>
                 <span style={{ textAlign: "right" }}>Chg%</span>
               </div>
 
@@ -243,12 +243,24 @@ export function WatchlistPanel({
                             className="mono"
                             style={{
                               textAlign: "right",
-                              color: hasPrice ? (isPos ? "#089981" : "#F23645") : "var(--text-3)",
+                              color:
+                                hasPrice && q.change !== null
+                                  ? isPos
+                                    ? "#089981"
+                                    : "#F23645"
+                                  : "var(--text-3)",
                             }}
+                            title={
+                              q?.bid != null && q?.ask != null
+                                ? `Bid ${q.bid.toFixed(meta.decimals)} / Ask ${q.ask.toFixed(meta.decimals)}`
+                                : undefined
+                            }
                           >
                             {hasPrice && q.change !== null
                               ? `${isPos ? "+" : ""}${q.change.toFixed(meta.decimals)}`
-                              : "—"}
+                              : hasPrice && q.spreadPips != null
+                                ? `${q.spreadPips.toFixed(1)}p`
+                                : "—"}
                           </span>
                           <span
                             className="mono"
@@ -286,6 +298,15 @@ export function WatchlistPanel({
                       <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>
                         {symMeta.displayName} • {symMeta.assetClass}
                       </div>
+                      {quotes[activeSymbol]?.bid != null && quotes[activeSymbol]?.ask != null && (
+                        <div className="mono" style={{ fontSize: 10.5, color: "var(--text-2)", marginTop: 2 }}>
+                          Bid {quotes[activeSymbol]!.bid!.toFixed(symMeta.decimals)} · Ask{" "}
+                          {quotes[activeSymbol]!.ask!.toFixed(symMeta.decimals)}
+                          {quotes[activeSymbol]!.spreadPips != null
+                            ? ` (${quotes[activeSymbol]!.spreadPips!.toFixed(1)}p)`
+                            : ""}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <button

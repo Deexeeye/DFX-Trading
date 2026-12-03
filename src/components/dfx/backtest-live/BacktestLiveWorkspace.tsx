@@ -9,7 +9,14 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { useUser } from "@/lib/data";
-import { fetchHistoricalCandles, fetchWatchlistQuotes } from "@/lib/market-data/server";
+import { fetchHistoricalCandles, fetchOandaSymbolPricing, fetchWatchlistQuotes } from "@/lib/market-data/server";
+import {
+  connectMarketStream,
+  mergeLiveTickIntoCandles,
+  type LiveQuoteTick,
+  type StreamConnectionStatus,
+} from "@/lib/superchart/streaming";
+import { normalizeCanonicalSymbol, type SuperchartTimeframe } from "@/components/dfx/superchart/types";
 import {
   loadCachedCandles,
   runRollingYearlyCleanup,
@@ -20,6 +27,7 @@ import { resampleCandles } from "@/lib/market-data/csv-importer";
 import {
   DEFAULT_CHART_SETTINGS,
   getTimeframeSeconds,
+  resolveSymbolMeta,
   type CandleBar,
   type ChartSeriesType,
   type ChartSettings,
@@ -93,6 +101,9 @@ export function BacktestLiveWorkspace() {
   const [candles, setCandles] = useState<CandleBar[]>([]);
   const [secondaryCandles, setSecondaryCandles] = useState<CandleBar[]>([]);
   const [loadingCandles, setLoadingCandles] = useState(false);
+  const [liveTick, setLiveTick] = useState<LiveQuoteTick | null>(null);
+  const [streamStatus, setStreamStatus] = useState<StreamConnectionStatus>("disconnected");
+  const [streamError, setStreamError] = useState<string | null>(null);
   const [feedInfo, setFeedInfo] = useState<{
     providerUsed: string;
     earliestDate: string | null;
@@ -349,6 +360,104 @@ export function BacktestLiveWorkspace() {
     const timer = setInterval(refreshQuotes, 25000);
     return () => clearInterval(timer);
   }, [refreshQuotes]);
+
+  // Fetch initial OANDA Bid/Ask/Spread snapshot + connect real-time stream (disabled during Bar Replay)
+  useEffect(() => {
+    if (replay.active || replay.selectingCandle) {
+      setStreamStatus("disconnected");
+      setStreamError(null);
+      return;
+    }
+
+    setLiveTick(null);
+    setStreamError(null);
+    const canonical = normalizeCanonicalSymbol(symbol);
+    const meta = resolveSymbolMeta(symbol);
+    const streamTf = (timeframe === "D" ? "1D" : timeframe === "W" ? "1W" : timeframe === "M" ? "1M" : timeframe) as SuperchartTimeframe;
+
+    let alive = true;
+    if (!meta.providers?.binance || providerConfig.preferredProvider === "oanda") {
+      fetchOandaSymbolPricing({ data: { symbols: [symbol] } })
+        .then((res) => {
+          if (!alive || !res.ok || res.quotes.length === 0) return;
+          const q = res.quotes[0]!;
+          if (q.bid != null && q.ask != null && q.mid != null && q.spread != null && q.spreadPips != null) {
+            setLiveTick((prev) =>
+              prev && prev.symbol === q.symbol
+                ? prev
+                : {
+                    symbol: q.symbol,
+                    bid: q.bid!,
+                    ask: q.ask!,
+                    mid: q.mid!,
+                    spread: q.spread!,
+                    spreadPips: q.spreadPips!,
+                    timeMs: q.time ? Date.parse(q.time) : Date.now(),
+                    tradeable: q.tradeable,
+                    source: "OANDA Pricing REST",
+                  },
+            );
+          }
+        })
+        .catch(() => {});
+    }
+
+    const stop = connectMarketStream(symbol, streamTf, {
+      preferredProvider: providerConfig.preferredProvider,
+      onStatusChange: (s) => {
+        setStreamStatus(s);
+        if (s === "connected") setStreamError(null);
+      },
+      onErrorMessage: (msg) => setStreamError(msg),
+      onTickUpdate: (tick) => {
+        setLiveTick(tick);
+        setStreamError(null);
+        setCandles((prev) => mergeLiveTickIntoCandles(prev, tick, streamTf));
+        setQuotes((prev) => ({
+          ...prev,
+          [canonical]: {
+            symbol: canonical,
+            last: tick.mid,
+            bid: tick.bid,
+            ask: tick.ask,
+            spread: tick.spread,
+            spreadPips: tick.spreadPips,
+            tradeable: tick.tradeable,
+            change: prev[canonical]?.change ?? null,
+            changePct: prev[canonical]?.changePct ?? null,
+            source: tick.source,
+            updatedAt: new Date(tick.timeMs).toISOString(),
+          },
+        }));
+      },
+      onCandleUpdate: (bar) => {
+        setStreamError(null);
+        setCandles((prev) => {
+          if (prev.length === 0) return [bar];
+          const last = prev[prev.length - 1]!;
+          if (bar.time === last.time) return prev.slice(0, -1).concat(bar);
+          if (bar.time > last.time) return [...prev, bar];
+          return prev;
+        });
+        setQuotes((prev) => ({
+          ...prev,
+          [canonical]: {
+            symbol: canonical,
+            last: bar.close,
+            change: prev[canonical]?.change ?? null,
+            changePct: prev[canonical]?.changePct ?? null,
+            source: "Binance WS Live",
+            updatedAt: new Date().toISOString(),
+          },
+        }));
+      },
+    });
+
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [symbol, timeframe, replay.active, replay.selectingCandle, providerConfig.preferredProvider]);
 
   // Pagination: Load earlier historical chunk ending just before oldest cached candle
   const handleLoadEarlierHistory = async () => {
@@ -684,6 +793,10 @@ export function BacktestLiveWorkspace() {
         rightPanelTab={rightPanelTab}
         onToggleTradePanel={() => setRightPanelTab((t) => (t === "trade" ? "watchlist" : "trade"))}
         providerStatusLabel={feedInfo.providerUsed.split(" ")[0] || "Feed"}
+        streamStatus={streamStatus}
+        streamError={streamError}
+        loadingCandles={loadingCandles}
+        {...(liveTick ? { tradeable: liveTick.tradeable } : {})}
       />
 
       {/* 2. MAIN WORKSPACE BODY */}
@@ -782,6 +895,18 @@ export function BacktestLiveWorkspace() {
               }}
               scrollToTimeSec={scrollToTimeSec}
               theme={theme}
+              loadingCandles={loadingCandles}
+              lastBidAsk={
+                !replay.active && liveTick && liveTick.symbol === normalizeCanonicalSymbol(symbol)
+                  ? {
+                      bid: liveTick.bid,
+                      ask: liveTick.ask,
+                      spread: liveTick.spread,
+                      spreadPips: liveTick.spreadPips,
+                      tradeable: liveTick.tradeable,
+                    }
+                  : null
+              }
             />
 
             {splitLayout === "dual" && (

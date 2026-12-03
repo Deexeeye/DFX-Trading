@@ -96,6 +96,11 @@ export function attachOandaWsServer(httpServer: {
     openOandaPricingStream({
       symbols,
       signal: controller.signal,
+      onOpen: () => {
+        lastUpstreamActivityMs = Date.now();
+        reconnectAttempts = 0;
+        broadcast({ type: "status", status: "connected", symbols });
+      },
       onEvent: (ev: OandaStreamEvent) => {
         lastUpstreamActivityMs = Date.now();
         if (reconnectAttempts > 0) reconnectAttempts = 0;
@@ -121,13 +126,14 @@ export function attachOandaWsServer(httpServer: {
       },
       onError: (err) => {
         const msg = err.message || "OANDA stream error";
-        broadcast({ type: "status", status: "error", message: msg });
-        if (
-          !msg.includes("not configured") &&
-          !msg.includes("authentication failed") &&
-          !msg.includes("not enabled on OANDA account") &&
-          !msg.includes("No valid OANDA instruments")
-        ) {
+        const fatal =
+          msg.includes("not configured") ||
+          msg.includes("authentication failed") ||
+          msg.includes("not enabled on OANDA account") ||
+          msg.includes("No valid OANDA instruments") ||
+          msg.includes("was not found");
+        broadcast({ type: "status", status: "error", fatal, message: msg });
+        if (!fatal) {
           scheduleReconnect(msg);
         }
       },

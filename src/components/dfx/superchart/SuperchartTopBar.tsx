@@ -14,7 +14,10 @@ import {
   ChevronDown,
   Copy,
   Trash2,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
+import type { StreamConnectionStatus } from "@/lib/superchart/streaming";
 import {
   SUPERCHART_CHART_TYPES,
   SUPERCHART_TIMEFRAMES,
@@ -27,6 +30,7 @@ import { TvIconBell, TvIconCandles, TvIconIndicators, TvIconReplay, TvIconSave }
 
 interface SuperchartTopBarProps {
   symbol: string;
+  onSelectSymbol?: (sym: string) => void;
   onOpenSymbolSearch: () => void;
   onOpenCompare: () => void;
   onOpenQuickSearch: () => void;
@@ -60,11 +64,27 @@ interface SuperchartTopBarProps {
   onToggleFullscreen: () => void;
   onOpenDataSettings: () => void;
   providerLabel: string;
+  streamStatus: StreamConnectionStatus;
+  streamError?: string | null;
+  loadingCandles?: boolean;
+  tradeable?: boolean;
 }
 
 const PINNED_TFS: SuperchartTimeframe[] = ["1m", "5m", "15m", "30m", "1h", "4h", "1D", "1W", "1M"];
 
+const QUICK_SWITCH_MARKETS: { symbol: string; label: string; tag: string }[] = [
+  { symbol: "BTCUSD", label: "BTC/USD", tag: "Binance" },
+  { symbol: "EURUSD", label: "EUR/USD", tag: "OANDA FX" },
+  { symbol: "GBPUSD", label: "GBP/USD", tag: "OANDA FX" },
+  { symbol: "USDCHF", label: "USD/CHF", tag: "OANDA FX" },
+  { symbol: "USDJPY", label: "USD/JPY", tag: "OANDA FX" },
+  { symbol: "AUDUSD", label: "AUD/USD", tag: "OANDA FX" },
+  { symbol: "USDCAD", label: "USD/CAD", tag: "OANDA FX" },
+  { symbol: "NZDUSD", label: "NZD/USD", tag: "OANDA FX" },
+];
+
 export function SuperchartTopBar(props: SuperchartTopBarProps) {
+  const [symMenuPos, setSymMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [tfMenuPos, setTfMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [ctMenuPos, setCtMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [layoutMenuPos, setLayoutMenuPos] = useState<{ top: number; right: number } | null>(null);
@@ -74,11 +94,25 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
 
   const activeLayout = props.layouts.find((l) => l.id === props.activeLayoutId);
   const closeAllMenus = () => {
+    setSymMenuPos(null);
     setTfMenuPos(null);
     setCtMenuPos(null);
     setLayoutMenuPos(null);
     setExportMenuPos(null);
   };
+
+  const connBadge = (() => {
+    if (props.replayActive) return { color: "#2962FF", text: "Replay" };
+    if (props.streamStatus === "connected") {
+      if (props.tradeable === false) return { color: "#F59E0B", text: "Market Closed" };
+      return { color: "#089981", text: "Live" };
+    }
+    if (props.streamStatus === "connecting") return { color: "#F59E0B", text: "Connecting" };
+    if (props.streamStatus === "reconnecting") return { color: "#F59E0B", text: "Reconnecting" };
+    if (props.streamStatus === "error") return { color: "#F23645", text: "Feed Error" };
+    if (props.streamStatus === "rest-polling") return { color: "#F59E0B", text: "REST Snapshot" };
+    return { color: "#787B86", text: "Offline" };
+  })();
 
   return (
     <header className="tvsc-topbar">
@@ -94,6 +128,22 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
           <Search size={14} />
           <span>{props.symbol}</span>
         </button>
+
+        {props.onSelectSymbol && (
+          <button
+            type="button"
+            className="tvsc-btn"
+            style={{ padding: "0 4px" }}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              closeAllMenus();
+              setSymMenuPos({ top: r.bottom + 4, left: r.left });
+            }}
+            title="Quick Switch BTC/USD & Forex Pairs"
+          >
+            <ChevronDown size={13} />
+          </button>
+        )}
 
         <button
           type="button"
@@ -237,8 +287,26 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
           type="button"
           className="tvsc-btn-outline"
           onClick={props.onOpenDataSettings}
-          title="Historical Data Provider & CSV Settings"
+          title={props.streamError || "Historical Data Provider & Live Connection Status"}
+          style={{ gap: 6 }}
         >
+          {props.loadingCandles ? (
+            <Loader2 size={12} className="animate-spin" style={{ color: "var(--tv-accent)" }} />
+          ) : props.streamStatus === "error" ? (
+            <AlertCircle size={12} style={{ color: connBadge.color }} />
+          ) : (
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: "50%",
+                background: connBadge.color,
+                display: "inline-block",
+              }}
+            />
+          )}
+          <span>{connBadge.text}</span>
+          <span style={{ opacity: 0.55 }}>·</span>
           <span>{props.providerLabel}</span>
         </button>
 
@@ -274,11 +342,47 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
       </div>
 
       {/* BACKDROP + FLOATING MENUS */}
-      {(tfMenuPos || ctMenuPos || layoutMenuPos || exportMenuPos) && (
+      {(symMenuPos || tfMenuPos || ctMenuPos || layoutMenuPos || exportMenuPos) && (
         <div
           onClick={closeAllMenus}
           style={{ position: "fixed", inset: 0, zIndex: 9998 }}
         />
+      )}
+
+      {symMenuPos && props.onSelectSymbol && (
+        <div className="tvsc-flyout" style={{ top: symMenuPos.top, left: symMenuPos.left, width: 225 }}>
+          <div style={{ fontSize: 10, color: "var(--tv-text-muted)", padding: "3px 8px", textTransform: "uppercase" }}>
+            Quick Switch Markets
+          </div>
+          {QUICK_SWITCH_MARKETS.map((m) => (
+            <button
+              key={m.symbol}
+              type="button"
+              className={`tvsc-btn ${props.symbol === m.symbol ? "active" : ""}`}
+              style={{ width: "100%", justifyContent: "space-between" }}
+              onClick={() => {
+                props.onSelectSymbol?.(m.symbol);
+                closeAllMenus();
+              }}
+            >
+              <span style={{ fontWeight: 700 }}>{m.label}</span>
+              <span style={{ opacity: 0.65, fontSize: 10.5 }}>{m.tag}</span>
+            </button>
+          ))}
+          <div style={{ height: 1, background: "var(--tv-border)", margin: "4px 0" }} />
+          <button
+            type="button"
+            className="tvsc-btn"
+            style={{ width: "100%", justifyContent: "flex-start" }}
+            onClick={() => {
+              closeAllMenus();
+              props.onOpenSymbolSearch();
+            }}
+          >
+            <Search size={13} />
+            <span>Search All Symbols...</span>
+          </button>
+        </div>
       )}
 
       {tfMenuPos && (

@@ -19,6 +19,7 @@ import type {
 } from "@/components/dfx/backtest-live/types";
 import { calculatePositionSizing } from "@/components/dfx/backtest-live/storage";
 import type { MarketNewsArticle } from "@/lib/market-data/server";
+import type { LiveQuoteTick, StreamConnectionStatus } from "@/lib/superchart/streaming";
 import { arrayEMA, arrayRSI } from "@/lib/superchart/indicators-engine";
 import { fetchEconomicEvents } from "@/components/dfx/calendar/data";
 import type { CurrencyCode, EconomicEvent } from "@/components/dfx/calendar/types";
@@ -26,6 +27,8 @@ import type { SuperchartCrosshairReadout } from "./SuperchartCoreCanvas";
 import {
   SUPERCHART_CATALOG,
   getSuperchartSymbolInfo,
+  normalizeCanonicalSymbol,
+  type DiscoveredOandaInstrument,
   type SuperchartAlert,
   type SuperchartDrawing,
   type SuperchartIndicatorInstance,
@@ -78,6 +81,10 @@ interface SuperchartRightSidebarProps {
     riskPct: number;
   }) => void;
   onOpenDataSettings: () => void;
+  discoveredOanda?: DiscoveredOandaInstrument[];
+  oandaAuthenticated?: boolean;
+  liveTick?: LiveQuoteTick | null;
+  streamStatus?: StreamConnectionStatus;
 }
 
 const RAIL_TABS: { id: SuperchartRightTab; title: string }[] = [
@@ -93,8 +100,41 @@ const RAIL_TABS: { id: SuperchartRightTab; title: string }[] = [
 ];
 
 export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
-  const symInfo = useMemo(() => getSuperchartSymbolInfo(props.symbol), [props.symbol]);
+  const symInfo = useMemo(() => {
+    const base = getSuperchartSymbolInfo(props.symbol);
+    const oandaMatch = props.discoveredOanda?.find((d) => d.symbol === base.symbol);
+    if (!oandaMatch) return base;
+    return {
+      ...base,
+      description: oandaMatch.displayName || base.description,
+      exchange: "OANDA V20",
+      decimals: oandaMatch.decimals,
+      pipSize: oandaMatch.pipSize,
+    };
+  }, [props.symbol, props.discoveredOanda]);
   const lastBar = props.candles[props.candles.length - 1] ?? null;
+  const activeQuote = props.quotes[normalizeCanonicalSymbol(props.symbol)] ?? props.quotes[props.symbol];
+  const activeBidAsk = useMemo(() => {
+    if (props.liveTick && props.liveTick.symbol === normalizeCanonicalSymbol(props.symbol)) {
+      return {
+        bid: props.liveTick.bid,
+        ask: props.liveTick.ask,
+        spread: props.liveTick.spread,
+        spreadPips: props.liveTick.spreadPips,
+        tradeable: props.liveTick.tradeable,
+      };
+    }
+    if (activeQuote?.bid != null && activeQuote?.ask != null) {
+      return {
+        bid: activeQuote.bid,
+        ask: activeQuote.ask,
+        spread: activeQuote.spread ?? Math.max(0, activeQuote.ask - activeQuote.bid),
+        spreadPips: activeQuote.spreadPips ?? null,
+        tradeable: activeQuote.tradeable ?? true,
+      };
+    }
+    return null;
+  }, [props.liveTick, props.symbol, activeQuote]);
 
   // Watchlist group controls
   const [newWlName, setNewWlName] = useState("");
@@ -408,11 +448,28 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                     const q = props.quotes[s];
                     const info = getSuperchartSymbolInfo(s);
                     const chgPct = q?.changePct ?? null;
+                    const oandaSupported = props.discoveredOanda?.some((d) => d.symbol === info.symbol) ?? false;
+                    const feedBadge = info.providers.binance
+                      ? "Binance"
+                      : oandaSupported
+                        ? "OANDA"
+                        : props.oandaAuthenticated && info.providers.oanda
+                          ? "Unavail"
+                          : q?.last != null
+                            ? "API"
+                            : info.symbol === "DXY"
+                              ? "Key"
+                              : "Key";
                     return (
                       <div
                         key={s}
                         className={`tvsc-wl-row ${s === props.symbol ? "active" : ""}`}
                         onClick={() => props.onSelectSymbol(s)}
+                        title={
+                          q?.bid != null && q?.ask != null
+                            ? `Bid ${q.bid.toFixed(info.decimals)} / Ask ${q.ask.toFixed(info.decimals)}${q.spreadPips != null ? ` (${q.spreadPips.toFixed(1)}p)` : ""}`
+                            : info.description
+                        }
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
                           <span style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -427,18 +484,34 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                             textAlign: "right",
                             fontFamily: "monospace",
                             color:
-                              chgPct == null
-                                ? "var(--tv-text-muted)"
-                                : chgPct >= 0
+                              chgPct != null
+                                ? chgPct >= 0
                                   ? "var(--tv-bull)"
-                                  : "var(--tv-bear)",
+                                  : "var(--tv-bear)"
+                                : q?.spreadPips != null
+                                  ? "var(--tv-text-muted)"
+                                  : "var(--tv-text-muted)",
                           }}
                         >
-                          {chgPct != null ? `${chgPct >= 0 ? "+" : ""}${chgPct.toFixed(2)}%` : "—"}
+                          {chgPct != null
+                            ? `${chgPct >= 0 ? "+" : ""}${chgPct.toFixed(2)}%`
+                            : q?.spreadPips != null
+                              ? `${q.spreadPips.toFixed(1)}p`
+                              : "—"}
                         </span>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: 4, alignItems: "center" }}>
-                          <span style={{ fontSize: 10, color: "var(--tv-text-muted)" }}>
-                            {info.providers.binance ? "Free" : q?.last != null ? "API" : "Key"}
+                          <span
+                            style={{
+                              fontSize: 10,
+                              color:
+                                feedBadge === "Unavail"
+                                  ? "var(--tv-bear)"
+                                  : feedBadge === "OANDA" || feedBadge === "Binance"
+                                    ? "var(--tv-bull)"
+                                    : "var(--tv-text-muted)",
+                            }}
+                          >
+                            {feedBadge}
                           </span>
                           <button
                             type="button"
@@ -506,6 +579,24 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                   <RowStat label="Contract Size" value={String(symInfo.contractSize)} />
                   <RowStat label="Earliest Verified" value={symInfo.earliestVerifiedDate} />
                   <RowStat label="Loaded Bars" value={String(props.candles.length)} />
+                  {activeBidAsk && (
+                    <>
+                      <RowStat label="Bid" value={activeBidAsk.bid.toFixed(symInfo.decimals)} />
+                      <RowStat label="Ask" value={activeBidAsk.ask.toFixed(symInfo.decimals)} />
+                      <RowStat
+                        label="Spread"
+                        value={
+                          activeBidAsk.spreadPips != null
+                            ? `${activeBidAsk.spread.toFixed(symInfo.decimals)} (${activeBidAsk.spreadPips.toFixed(1)} pips)`
+                            : activeBidAsk.spread.toFixed(symInfo.decimals)
+                        }
+                      />
+                      <RowStat
+                        label="Market State"
+                        value={activeBidAsk.tradeable ? "Tradeable (Live)" : "Closed / Non-tradeable"}
+                      />
+                    </>
+                  )}
                   {lastBar && (
                     <>
                       <RowStat label="Latest Close" value={lastBar.close.toFixed(symInfo.decimals)} />

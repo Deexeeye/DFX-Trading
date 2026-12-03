@@ -200,11 +200,12 @@ export async function loadWatchlistGroups(userId?: string): Promise<SuperchartWa
     if (userId) {
       const { data, error } = await (supabase as any).from("superchart_watchlists").select("*");
       if (!error && Array.isArray(data) && data.length > 0) {
-        return data.map((r: any) => ({
+        const remote = data.map((r: any) => ({
           id: r.id,
           name: r.name,
           symbols: Array.isArray(r.symbols) ? r.symbols : [],
         }));
+        return ensureForexWatchlistGroup(remote);
       }
     }
   } catch {
@@ -215,7 +216,7 @@ export async function loadWatchlistGroups(userId?: string): Promise<SuperchartWa
     const raw = localStorage.getItem(key(userId, "watchlists"));
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) return ensureForexWatchlistGroup(parsed);
     }
   } catch {
     // ignore
@@ -228,9 +229,29 @@ export async function loadWatchlistGroups(userId?: string): Promise<SuperchartWa
       symbols: DEFAULT_WATCHLIST_CATALOG.map((s) => s.symbol),
     },
     {
+      id: "forex-wl",
+      name: "Forex Majors",
+      symbols: ["EURUSD", "GBPUSD", "USDCHF", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD"],
+    },
+    {
       id: "crypto-wl",
       name: "Crypto Majors",
       symbols: ["BTCUSD", "ETHUSD", "SOLUSD"],
+    },
+  ];
+}
+
+function ensureForexWatchlistGroup(groups: SuperchartWatchlistGroup[]): SuperchartWatchlistGroup[] {
+  const hasForexGroup = groups.some(
+    (g) => g.id === "forex-wl" || g.name.toLowerCase().includes("forex"),
+  );
+  if (hasForexGroup) return groups;
+  return [
+    ...groups,
+    {
+      id: "forex-wl",
+      name: "Forex Majors",
+      symbols: ["EURUSD", "GBPUSD", "USDCHF", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD"],
     },
   ];
 }

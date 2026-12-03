@@ -76,8 +76,9 @@ interface SuperchartCoreCanvasProps {
   onOpenSettings: () => void;
   onOpenGoToDate: () => void;
   onNeedEarlierHistory?: () => void;
-  lastBidAsk?: { bid?: number; ask?: number; spread?: number; spreadPips?: number } | null;
+  lastBidAsk?: { bid?: number | null; ask?: number | null; spread?: number | null; spreadPips?: number | null; tradeable?: boolean } | null;
   isLiveStreaming: boolean;
+  loadingCandles?: boolean;
   chartRefOut?: React.MutableRefObject<IChartApi | null>;
 }
 
@@ -138,6 +139,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     onNeedEarlierHistory,
     lastBidAsk,
     isLiveStreaming,
+    loadingCandles,
     chartRefOut,
   } = props;
 
@@ -145,9 +147,17 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<any> | null>(null);
+  const volSeriesRef = useRef<ISeriesApi<any> | null>(null);
   const extraSeriesRef = useRef<ISeriesApi<any>[]>([]);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const bidAskLinesRef = useRef<IPriceLine[]>([]);
+  const seriesMetaRef = useRef<{
+    structuralKey: string;
+    firstTime: number | null;
+    lastTime: number | null;
+    len: number;
+    hasVol: boolean;
+  }>({ structuralKey: "", firstTime: null, lastTime: null, len: 0, hasVol: false });
   const needEarlierRef = useRef(onNeedEarlierHistory);
   needEarlierRef.current = onNeedEarlierHistory;
   const lastHistoryFetchMsRef = useRef(0);
@@ -881,9 +891,11 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     return () => {
       ro.disconnect();
       extraSeriesRef.current = [];
+      volSeriesRef.current = null;
       priceLinesRef.current = [];
       bidAskLinesRef.current = [];
       mainSeriesRef.current = null;
+      seriesMetaRef.current = { structuralKey: "", firstTime: null, lastTime: null, len: 0, hasVol: false };
       chart.remove();
       chartRef.current = null;
       if (chartRefOut) chartRefOut.current = null;
@@ -902,14 +914,87 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     onCrosshairReadout,
   ]);
 
-  // Populate Main Series, Compare Overlays, Indicators, Custom Formula Study, Bid/Ask, Virtual Trades
+  // Populate Main Series (incremental O(1) update on live ticks; full rebuild only when structure changes)
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
 
+    const hasVol = prefs.showVolume && candles.some((c) => c.volume && c.volume > 0) && chartType !== "renko";
+    const structuralKey = [
+      symbol,
+      timeframe,
+      chartType,
+      prefs.theme,
+      prefs.bullColor,
+      prefs.bearColor,
+      prefs.wickBullColor,
+      prefs.wickBearColor,
+      prefs.showVolume ? "v1" : "v0",
+      hasVol ? "hv1" : "hv0",
+      symInfo.decimals,
+      indicators.map((i) => `${i.id}:${i.visible}:${i.color}:${JSON.stringify(i.params)}`).join(","),
+      compareData.map((c) => `${c.symbol}:${c.candles.length}`).join(","),
+      customStudyExpr || "",
+      virtualTrades.filter((t) => t.symbol === symbol).map((t) => `${t.id}:${t.status}`).join(","),
+    ].join("|");
+
+    const prevMeta = seriesMetaRef.current;
+    const firstTime = displayCandles[0]?.time ?? null;
+    const lastBar = displayCandles[displayCandles.length - 1] ?? null;
+    const lastTime = lastBar?.time ?? null;
+    const isLineLike = chartType === "line" || chartType === "area" || chartType === "baseline" || chartType === "kagi";
+
+    const canIncrementalUpdate =
+      Boolean(mainSeriesRef.current) &&
+      prevMeta.structuralKey === structuralKey &&
+      prevMeta.len > 0 &&
+      displayCandles.length >= prevMeta.len &&
+      displayCandles.length <= prevMeta.len + 1 &&
+      prevMeta.firstTime === firstTime &&
+      lastBar !== null &&
+      prevMeta.lastTime !== null &&
+      lastBar.time >= prevMeta.lastTime &&
+      indicators.length === 0 &&
+      !customStudyExpr;
+
+    if (canIncrementalUpdate && mainSeriesRef.current && lastBar) {
+      if (isLineLike) {
+        mainSeriesRef.current.update({ time: lastBar.time as UTCTimestamp, value: lastBar.close });
+      } else {
+        mainSeriesRef.current.update({
+          time: lastBar.time as UTCTimestamp,
+          open: lastBar.open,
+          high: lastBar.high,
+          low: lastBar.low,
+          close: lastBar.close,
+        });
+      }
+      const rawLast = candles[candles.length - 1];
+      if (volSeriesRef.current && rawLast) {
+        volSeriesRef.current.update({
+          time: rawLast.time as UTCTimestamp,
+          value: rawLast.volume ?? 0,
+          color: rawLast.close >= rawLast.open ? "rgba(8,153,129,0.32)" : "rgba(242,54,69,0.32)",
+        });
+      }
+      seriesMetaRef.current = {
+        structuralKey,
+        firstTime,
+        lastTime,
+        len: displayCandles.length,
+        hasVol,
+      };
+      renderOverlay();
+      return;
+    }
+
     if (mainSeriesRef.current) {
       try { chart.removeSeries(mainSeriesRef.current); } catch {}
       mainSeriesRef.current = null;
+    }
+    if (volSeriesRef.current) {
+      try { chart.removeSeries(volSeriesRef.current); } catch {}
+      volSeriesRef.current = null;
     }
     for (const es of extraSeriesRef.current) {
       try { chart.removeSeries(es); } catch {}
@@ -967,7 +1052,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     mainSeriesRef.current = mainSeries;
 
     if (displayCandles.length > 0) {
-      if (chartType === "line" || chartType === "area" || chartType === "baseline" || chartType === "kagi") {
+      if (isLineLike) {
         mainSeries.setData(displayCandles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
       } else {
         mainSeries.setData(
@@ -982,8 +1067,8 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       }
     }
 
-    // Volume Overlay
-    if (prefs.showVolume && candles.some((c) => c.volume && c.volume > 0) && chartType !== "renko") {
+    // Volume Overlay (only when genuine volume data exists)
+    if (hasVol) {
       const volS = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol" });
       chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
       volS.setData(
@@ -993,7 +1078,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
           color: c.close >= c.open ? "rgba(8,153,129,0.32)" : "rgba(242,54,69,0.32)",
         })),
       );
-      extraSeriesRef.current.push(volS);
+      volSeriesRef.current = volS;
     }
 
     // Compare Symbols (% normalized series)
@@ -1081,22 +1166,33 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       }
     }
 
+    seriesMetaRef.current = {
+      structuralKey,
+      firstTime,
+      lastTime,
+      len: displayCandles.length,
+      hasVol,
+    };
     renderOverlay();
   }, [
     candles,
     chartType,
     compareData,
+    customStudyExpr,
     customStudyResult,
     displayCandles,
     indicatorOutputs,
+    indicators,
     prefs.bearColor,
     prefs.bullColor,
     prefs.showVolume,
+    prefs.theme,
     prefs.wickBearColor,
     prefs.wickBullColor,
     renderOverlay,
     symInfo.decimals,
     symbol,
+    timeframe,
     virtualTrades,
   ]);
 
@@ -1432,22 +1528,44 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
               ⏱ {countdownText}
             </span>
           )}
+          {loadingCandles && (
+            <span
+              style={{
+                fontSize: 11,
+                padding: "1px 6px",
+                borderRadius: 4,
+                background: "rgba(41, 98, 255, 0.16)",
+                color: "var(--tv-accent)",
+                fontWeight: 600,
+              }}
+            >
+              Loading...
+            </span>
+          )}
           {activeCandle && (
             <div style={{ fontFamily: "monospace", display: "flex", gap: 7, fontSize: 11.5 }}>
               <span>O <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.open.toFixed(symInfo.decimals)}</strong></span>
               <span>H <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.high.toFixed(symInfo.decimals)}</strong></span>
               <span>L <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.low.toFixed(symInfo.decimals)}</strong></span>
               <span>C <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.close.toFixed(symInfo.decimals)}</strong></span>
+              {activeCandle.volume !== undefined && activeCandle.volume > 0 && (
+                <span style={{ color: "var(--tv-text-muted)" }}>
+                  Vol <strong>{activeCandle.volume.toLocaleString()}</strong>
+                </span>
+              )}
             </div>
           )}
-          {lastBidAsk?.bid !== undefined && lastBidAsk?.ask !== undefined && (
-            <div style={{ fontFamily: "monospace", display: "flex", gap: 6, fontSize: 11, opacity: 0.9 }}>
+          {lastBidAsk?.bid != null && lastBidAsk?.ask != null && (
+            <div style={{ fontFamily: "monospace", display: "flex", alignItems: "center", gap: 6, fontSize: 11, opacity: 0.95 }}>
               <span style={{ color: "#089981" }}>Bid {lastBidAsk.bid.toFixed(symInfo.decimals)}</span>
               <span style={{ color: "#F23645" }}>Ask {lastBidAsk.ask.toFixed(symInfo.decimals)}</span>
-              {lastBidAsk.spreadPips !== undefined && (
+              {lastBidAsk.spreadPips != null && (
                 <span style={{ color: "var(--tv-text-muted)" }}>
-                  Spr {lastBidAsk.spreadPips.toFixed(1)}p
+                  Spread {lastBidAsk.spreadPips.toFixed(1)}p
                 </span>
+              )}
+              {lastBidAsk.tradeable === false && (
+                <span style={{ color: "#F59E0B", fontWeight: 600 }}>Market Closed</span>
               )}
             </div>
           )}

@@ -79,6 +79,14 @@ interface SuperchartCanvasProps {
   scrollToTimeSec?: number | null;
   /** Current theme ("dark" | "light") */
   theme: string;
+  loadingCandles?: boolean;
+  lastBidAsk?: {
+    bid?: number | null;
+    ask?: number | null;
+    spread?: number | null;
+    spreadPips?: number | null;
+    tradeable?: boolean;
+  } | null;
 }
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -109,6 +117,8 @@ export function SuperchartCanvas({
   onExecuteFromPositionTool,
   scrollToTimeSec,
   theme,
+  loadingCandles,
+  lastBidAsk,
 }: SuperchartCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -118,6 +128,13 @@ export function SuperchartCanvas({
   const indicatorSeriesRef = useRef<ISeriesApi<any>[]>([]);
   const markersPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const tradePriceLinesRef = useRef<IPriceLine[]>([]);
+  const bidAskPriceLinesRef = useRef<IPriceLine[]>([]);
+  const seriesMetaRef = useRef<{ structuralKey: string; firstTime: number | null; lastTime: number | null; len: number }>({
+    structuralKey: "",
+    firstTime: null,
+    lastTime: null,
+    len: 0,
+  });
 
   const [hoveredCandle, setHoveredCandle] = useState<CandleBar | null>(null);
   const [replayHoverX, setReplayHoverX] = useState<number | null>(null);
@@ -683,18 +700,77 @@ export function SuperchartCanvas({
       ro.disconnect();
       indicatorSeriesRef.current = [];
       tradePriceLinesRef.current = [];
+      bidAskPriceLinesRef.current = [];
       mainSeriesRef.current = null;
       volumeSeriesRef.current = null;
       markersPluginRef.current = null;
+      seriesMetaRef.current = { structuralKey: "", firstTime: null, lastTime: null, len: 0 };
       chart.remove();
       chartRef.current = null;
     };
   }, [isDark, settings.autoScale, settings.priceScaleMode, settings.showGrid, timeframe, renderOverlay]);
 
-  // Rebuild series & indicators cleanly when data/type/indicators change
+  // Rebuild series & indicators cleanly when data/type/indicators change (or O(1) update on live ticks)
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+
+    const hasVol = settings.showVolume && candles.some((c) => c.volume && c.volume > 0);
+    const structuralKey = [
+      symbol,
+      timeframe,
+      seriesType,
+      isDark ? "d" : "l",
+      settings.bullColor,
+      settings.bearColor,
+      settings.showVolume ? "v1" : "v0",
+      hasVol ? "hv1" : "hv0",
+      symMeta.decimals,
+      indicators.join(","),
+      virtualTrades.filter((t) => t.symbol === symbol).map((t) => `${t.id}:${t.status}`).join(","),
+    ].join("|");
+
+    const prevMeta = seriesMetaRef.current;
+    const firstTime = candles[0]?.time ?? null;
+    const lastBar = candles[candles.length - 1] ?? null;
+    const lastTime = lastBar?.time ?? null;
+    const isLineLike = seriesType === "line" || seriesType === "area" || seriesType === "baseline";
+
+    const canIncrementalUpdate =
+      Boolean(mainSeriesRef.current) &&
+      prevMeta.structuralKey === structuralKey &&
+      prevMeta.len > 0 &&
+      candles.length >= prevMeta.len &&
+      candles.length <= prevMeta.len + 1 &&
+      prevMeta.firstTime === firstTime &&
+      lastBar !== null &&
+      prevMeta.lastTime !== null &&
+      lastBar.time >= prevMeta.lastTime &&
+      indicators.length === 0;
+
+    if (canIncrementalUpdate && mainSeriesRef.current && lastBar) {
+      if (isLineLike) {
+        mainSeriesRef.current.update({ time: lastBar.time as UTCTimestamp, value: lastBar.close });
+      } else {
+        mainSeriesRef.current.update({
+          time: lastBar.time as UTCTimestamp,
+          open: lastBar.open,
+          high: lastBar.high,
+          low: lastBar.low,
+          close: lastBar.close,
+        });
+      }
+      if (volumeSeriesRef.current) {
+        volumeSeriesRef.current.update({
+          time: lastBar.time as UTCTimestamp,
+          value: lastBar.volume ?? 0,
+          color: lastBar.close >= lastBar.open ? "rgba(8, 153, 129, 0.3)" : "rgba(242, 54, 69, 0.3)",
+        });
+      }
+      seriesMetaRef.current = { structuralKey, firstTime, lastTime, len: candles.length };
+      renderOverlay();
+      return;
+    }
 
     // Clear existing series cleanly
     if (mainSeriesRef.current) {
@@ -932,6 +1008,7 @@ export function SuperchartCanvas({
       }
     }
 
+    seriesMetaRef.current = { structuralKey, firstTime, lastTime, len: candles.length };
     renderOverlay();
   }, [
     candles,
@@ -944,8 +1021,31 @@ export function SuperchartCanvas({
     settings.showVolume,
     symMeta.decimals,
     symbol,
+    timeframe,
     virtualTrades,
   ]);
+
+  // Bid / Ask horizontal lines updated cleanly without rebuilding series
+  useEffect(() => {
+    const ms = mainSeriesRef.current;
+    if (!ms) return;
+    for (const pl of bidAskPriceLinesRef.current) {
+      try {
+        ms.removePriceLine(pl);
+      } catch {}
+    }
+    bidAskPriceLinesRef.current = [];
+    if (lastBidAsk?.bid != null) {
+      bidAskPriceLinesRef.current.push(
+        ms.createPriceLine({ price: lastBidAsk.bid, color: "#089981", lineWidth: 1, lineStyle: 1, title: "BID" }),
+      );
+    }
+    if (lastBidAsk?.ask != null) {
+      bidAskPriceLinesRef.current.push(
+        ms.createPriceLine({ price: lastBidAsk.ask, color: "#F23645", lineWidth: 1, lineStyle: 1, title: "ASK" }),
+      );
+    }
+  }, [lastBidAsk, candles, seriesType]);
 
   // Redraw overlay whenever drawings or selection changes
   useEffect(() => {
@@ -1275,6 +1375,11 @@ export function SuperchartCanvas({
       <div className="btl-ohlc-hud">
         <span className="btl-hud-symbol">{symbol}</span>
         <span className="btl-hud-badge">{timeframe}</span>
+        {loadingCandles && (
+          <span className="btl-hud-badge" style={{ color: "#2962FF" }}>
+            Loading...
+          </span>
+        )}
         {latestCandle && (
           <div className="btl-hud-ohlc">
             <span>
@@ -1301,6 +1406,23 @@ export function SuperchartCanvas({
                 {latestCandle.close.toFixed(symMeta.decimals)}
               </strong>
             </span>
+            {latestCandle.volume !== undefined && latestCandle.volume > 0 && (
+              <span style={{ color: "var(--text-3)" }}>
+                Vol <strong>{latestCandle.volume.toLocaleString()}</strong>
+              </span>
+            )}
+          </div>
+        )}
+        {lastBidAsk?.bid != null && lastBidAsk?.ask != null && (
+          <div className="btl-hud-ohlc" style={{ fontSize: 11 }}>
+            <span style={{ color: "#089981" }}>Bid {lastBidAsk.bid.toFixed(symMeta.decimals)}</span>
+            <span style={{ color: "#F23645" }}>Ask {lastBidAsk.ask.toFixed(symMeta.decimals)}</span>
+            {lastBidAsk.spreadPips != null && (
+              <span style={{ color: "var(--text-3)" }}>Spr {lastBidAsk.spreadPips.toFixed(1)}p</span>
+            )}
+            {lastBidAsk.tradeable === false && (
+              <span style={{ color: "#F59E0B", fontWeight: 600 }}>Closed</span>
+            )}
           </div>
         )}
       </div>
