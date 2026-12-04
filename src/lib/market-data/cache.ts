@@ -1,7 +1,7 @@
 import type { CandleBar, Timeframe } from "@/components/dfx/backtest-live/types";
 import { getActiveRollingWindow } from "./rolling-retention";
 
-const DB_NAME = "dfx_backtest_live_candles_v1";
+const DB_NAME = "dfx_backtest_live_candles_v2";
 const DB_VERSION = 1;
 const STORE_NAME = "chunks";
 
@@ -60,7 +60,8 @@ export async function saveCandlesToYearlyCache(
     const key = `${symbol}::${timeframe}::${year}`;
     const existing = await readChunk(db, key);
     const mergedMap = new Map<number, CandleBar>();
-    if (existing) {
+    // Never mix candles across different market-data providers
+    if (existing && existing.source === source) {
       for (const c of existing.candles) mergedMap.set(c.time, c);
     }
     for (const c of yearBars) mergedMap.set(c.time, c);

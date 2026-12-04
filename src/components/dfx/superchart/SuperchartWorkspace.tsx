@@ -14,7 +14,11 @@ import {
   fetchWatchlistQuotes,
   type MarketNewsArticle,
 } from "@/lib/market-data/server";
-import { loadCustomTimeframes, saveCustomTimeframes } from "@/lib/superchart/timeframes";
+import {
+  getSessionAlignmentForSymbol,
+  loadCustomTimeframes,
+  saveCustomTimeframes,
+} from "@/lib/superchart/timeframes";
 import type { CandleBar, ProviderConfig, ReplaySpeed, Timeframe, VirtualTrade, WatchlistQuote } from "@/components/dfx/backtest-live/types";
 import {
   calculatePositionSizing,
@@ -318,14 +322,11 @@ export function SuperchartWorkspace() {
 
         let nextMerged: CandleBar[] = res.candles;
         setCandles((prev) => {
-          const base = opts?.appendMerge ? prev : cached.candles;
-          nextMerged = mergeCandlesChrono(base, res.candles);
+          // Never mix bars from different providers; on fresh load, replace with authoritative provider series
+          nextMerged = opts?.appendMerge ? mergeCandlesChrono(prev, res.candles) : res.candles;
           return nextMerged;
         });
         setCachedBySymbol((prev) => ({ ...prev, [targetSym]: nextMerged }));
-        if (!opts?.appendMerge) {
-          setFitTrigger((x) => x + 1);
-        }
         return res.candles;
       } catch (err) {
         setFeedMessage(err instanceof Error ? err.message : "Failed to load market candles.");
@@ -662,9 +663,10 @@ export function SuperchartWorkspace() {
       onTickUpdate: (tick) => {
         setLiveTick(tick);
         setStreamError(null);
+        const alignment = getSessionAlignmentForSymbol(canonical, providerConfig.preferredProvider);
         setCandles((prev) => {
           const prevClose = prev[prev.length - 1]?.close ?? null;
-          const next = mergeLiveTickIntoCandles(prev, tick, timeframe);
+          const next = mergeLiveTickIntoCandles(prev, tick, timeframe, alignment);
           const updatedLast = next[next.length - 1];
           if (updatedLast) evaluateAlertsOnBar(prevClose, updatedLast, next);
           return next;

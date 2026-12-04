@@ -5,7 +5,13 @@ import {
   normalizeCanonicalSymbol,
   type SuperchartTimeframe,
 } from "@/components/dfx/superchart/types";
-import { getCandleBucketStart, getTimeframeSeconds } from "./timeframes";
+import {
+  aggregateCandlesToTimeframe,
+  BINANCE_NATIVE_INTERVALS,
+  getCandleBucketStart,
+  selectOptimalSourceInterval,
+  type SessionAlignmentMode,
+} from "./timeframes";
 
 export interface LiveQuoteTick {
   symbol: string;
@@ -50,21 +56,24 @@ const BINANCE_WS_TF: Partial<Record<SuperchartTimeframe, string>> = {
   "1h": "1h",
   "2h": "2h",
   "4h": "4h",
+  "6h": "6h",
+  "8h": "8h",
+  "12h": "12h",
   "1D": "1d",
   "1W": "1w",
   "1M": "1M",
 };
 
 /**
- * Merges a live price tick into the existing ascending candle array without duplicates
- * and without shifting OANDA daily/session bar open timestamps.
+ * Merges a live price tick into the existing ascending candle array without duplicates,
+ * preserving OANDA 17:00 NY session boundaries and calendar boundaries (including 31-day months / DST).
  */
 export function mergeLiveTickIntoCandles(
   prev: CandleBar[],
   tick: { mid: number; timeMs: number; source?: string },
   timeframe: SuperchartTimeframe,
+  alignment: SessionAlignmentMode = "utc",
 ): CandleBar[] {
-  const secPerBar = Math.max(1, getTimeframeSeconds(timeframe));
   const tickSec = Math.floor(tick.timeMs / 1000);
   if (!Number.isFinite(tickSec) || !Number.isFinite(tick.mid)) return prev;
 
@@ -72,7 +81,7 @@ export function mergeLiveTickIntoCandles(
   const tracksTickVolume = Boolean(
     tick.source && (tick.source.startsWith("OANDA") || tick.source.startsWith("BiQuote")),
   );
-  const bucketSec = getCandleBucketStart(tickSec, timeframe);
+  const bucketSec = getCandleBucketStart(tickSec, timeframe, alignment);
 
   if (prev.length === 0) {
     return [
@@ -88,13 +97,13 @@ export function mergeLiveTickIntoCandles(
   }
 
   const last = prev[prev.length - 1]!;
-  if (tickSec < last.time) {
+  if (bucketSec < last.time) {
     // Out-of-order stale tick: ignore so chart timestamps remain monotonic
     return prev;
   }
 
   const hasVolume = last.volume !== undefined || tracksTickVolume;
-  if (bucketSec === last.time || tickSec < last.time + secPerBar) {
+  if (bucketSec === last.time) {
     const updatedLast: CandleBar = {
       ...last,
       high: Math.max(last.high, price),
@@ -546,9 +555,132 @@ function connectBiQuoteStream(
   };
 }
 
+function connectBinanceAggregatedStream(
+  binancePair: string,
+  targetTf: SuperchartTimeframe,
+  handlers: StreamHandlers,
+): () => void {
+  if (typeof WebSocket === "undefined") {
+    handlers.onStatusChange("rest-polling");
+    return () => {};
+  }
+
+  const resolved = selectOptimalSourceInterval(targetTf, BINANCE_NATIVE_INTERVALS);
+  if (!resolved.supported) {
+    handlers.onStatusChange("disconnected");
+    return () => {};
+  }
+
+  const sourceWsTf = resolved.source.apiValue;
+  const seedLimit = Math.min(500, Math.max(8, resolved.multiplier * 2 + 4));
+  const subBarsByTime = new Map<number, CandleBar>();
+
+  const seedActiveBucket = async () => {
+    try {
+      const url = `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(binancePair.toUpperCase())}&interval=${encodeURIComponent(sourceWsTf)}&limit=${seedLimit}`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return;
+      const rows = (await r.json()) as any[];
+      for (const row of rows) {
+        const t = Math.floor(Number(row[0]) / 1000);
+        if (!Number.isFinite(t)) continue;
+        subBarsByTime.set(t, {
+          time: t,
+          open: Number(row[1]),
+          high: Number(row[2]),
+          low: Number(row[3]),
+          close: Number(row[4]),
+          volume: Number(row[5]),
+        });
+      }
+      const agg = aggregateCandlesToTimeframe(Array.from(subBarsByTime.values()), targetTf, "utc");
+      if (agg.length > 0) {
+        handlers.onCandleUpdate(agg[agg.length - 1]!);
+      }
+    } catch {
+      // keep streaming from live sub-bars
+    }
+  };
+
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let attempts = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const connect = () => {
+    if (closed) return;
+    handlers.onStatusChange("connecting");
+    try {
+      ws = new WebSocket(`wss://stream.binance.com:9443/ws/${binancePair}@kline_${sourceWsTf}`);
+      ws.onopen = () => {
+        attempts = 0;
+        handlers.onStatusChange("connected");
+        void seedActiveBucket();
+      };
+      ws.onmessage = (evt) => {
+        if (closed) return;
+        try {
+          const msg = JSON.parse(evt.data) as any;
+          const k = msg?.k;
+          if (!k) return;
+          const subBar: CandleBar = {
+            time: Math.floor(Number(k.t) / 1000),
+            open: Number(k.o),
+            high: Number(k.h),
+            low: Number(k.l),
+            close: Number(k.c),
+            volume: Number(k.v),
+          };
+          subBarsByTime.set(subBar.time, subBar);
+          if (subBarsByTime.size > seedLimit * 3) {
+            const keys = Array.from(subBarsByTime.keys()).sort((a, b) => a - b);
+            for (const oldKey of keys.slice(0, keys.length - seedLimit * 2)) {
+              subBarsByTime.delete(oldKey);
+            }
+          }
+          const targetBucket = getCandleBucketStart(subBar.time, targetTf, "utc");
+          const bucketBars = Array.from(subBarsByTime.values()).filter(
+            (b) => getCandleBucketStart(b.time, targetTf, "utc") === targetBucket,
+          );
+          const agg = aggregateCandlesToTimeframe(bucketBars, targetTf, "utc");
+          if (agg.length > 0) {
+            handlers.onCandleUpdate(agg[agg.length - 1]!);
+          }
+        } catch {
+          // ignore malformed WS frame
+        }
+      };
+      ws.onclose = () => {
+        if (closed) return;
+        handlers.onStatusChange("disconnected");
+        if (attempts < 8) {
+          const delay = Math.min(15000, 1000 * Math.pow(2, attempts));
+          attempts++;
+          timer = setTimeout(connect, delay);
+        }
+      };
+      ws.onerror = () => {
+        ws?.close();
+      };
+    } catch {
+      handlers.onStatusChange("disconnected");
+    }
+  };
+
+  connect();
+
+  return () => {
+    closed = true;
+    if (timer) clearTimeout(timer);
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      ws.close();
+    }
+  };
+}
+
 /**
  * Connects a live market-data WebSocket stream:
- * - Crypto pairs stream directly from Binance Spot WebSocket when available.
+ * - Crypto pairs stream directly from Binance Spot WebSocket (native or exact sub-bar aggregation).
  * - DXY (and BiQuote-routed symbols) stream via BiQuote SignalR (/hubs/tick), never OANDA.
  * - OANDA Forex/Metals stream securely from our backend WebSocket bridge (/ws/oanda)
  *   with automatic reconnect and SSE fallback (/api/oanda/stream) for serverless hosts.
@@ -564,8 +696,9 @@ export function connectMarketStream(
   const binancePair = info.providers.binance?.toLowerCase();
   const wsTf = BINANCE_WS_TF[timeframe];
 
-  if (preferred !== "oanda" && preferred !== "biquote" && binancePair && wsTf) {
-    return connectBinanceStream(binancePair, wsTf, handlers);
+  if (preferred !== "oanda" && preferred !== "biquote" && binancePair) {
+    if (wsTf) return connectBinanceStream(binancePair, wsTf, handlers);
+    return connectBinanceAggregatedStream(binancePair, timeframe, handlers);
   }
 
   // DXY uses BiQuote SignalR live streaming (never OANDA)

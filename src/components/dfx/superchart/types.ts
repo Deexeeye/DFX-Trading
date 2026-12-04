@@ -483,7 +483,11 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
 export function normalizeCanonicalSymbol(sym: string): string {
   const clean = sym.trim().toUpperCase();
   if (clean === "TVC:DXY" || clean === "TVCDXY") return "DXY";
-  return clean.replace(/[/_\s:-]/g, "");
+  const strippedExchange = clean.replace(/^(OANDA|BINANCE|TVC|COINBASE|BITSTAMP|FX|INDEX):/, "");
+  if (strippedExchange === "BTCUSDT") return "BTCUSD";
+  if (strippedExchange === "ETHUSDT") return "ETHUSD";
+  if (strippedExchange === "SOLUSDT") return "SOLUSD";
+  return strippedExchange.replace(/[/_\s:-]/g, "");
 }
 
 export function getSuperchartSymbolInfo(sym: string): SuperchartSymbolInfo {

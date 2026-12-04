@@ -585,7 +585,11 @@ export async function fetchOandaHistoricalCandles(params: {
       `${creds.restBaseUrl}/v3/instruments/${encodeURIComponent(instrument)}/candles`,
     );
     url.searchParams.set("granularity", gran.granularity);
+    // Match TradingView OANDA:* charts exactly: Midpoint (M) candles aligned to 17:00 America/New_York, Friday weekly rollover
     url.searchParams.set("price", "M");
+    url.searchParams.set("dailyAlignment", "17");
+    url.searchParams.set("alignmentTimezone", "America/New_York");
+    url.searchParams.set("weeklyAlignment", "Friday");
     url.searchParams.set("count", String(batchCount));
     if (cursorToSec !== null && cursorToSec < nowSec - 2) {
       url.searchParams.set("to", new Date(cursorToSec * 1000).toISOString());
@@ -654,7 +658,7 @@ export async function fetchOandaHistoricalCandles(params: {
 
   let candles = Array.from(collected.values()).sort((a, b) => a.time - b.time);
   if (gran.aggregated) {
-    candles = aggregateCandlesToTimeframe(candles, tf);
+    candles = aggregateCandlesToTimeframe(candles, tf, "oanda-ny");
   }
   if (startSec !== null) candles = candles.filter((c) => c.time >= startSec);
   if (endSec !== null) candles = candles.filter((c) => c.time <= endSec);

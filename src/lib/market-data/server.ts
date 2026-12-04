@@ -7,9 +7,9 @@ import {
 } from "@/components/dfx/superchart/types";
 import {
   aggregateCandlesToTimeframe,
+  BINANCE_NATIVE_INTERVALS,
   normalizeTimeframeId,
   selectOptimalSourceInterval,
-  type NativeIntervalOption,
 } from "@/lib/superchart/timeframes";
 import {
   fetchBiQuoteDetailedQuotes,
@@ -68,24 +68,6 @@ function normalizeTf(tf: string): SuperchartTimeframe {
   return normalizeTimeframeId(tf) as SuperchartTimeframe;
 }
 
-const BINANCE_NATIVE_INTERVALS: readonly NativeIntervalOption[] = [
-  { id: "1s", apiValue: "1s", seconds: 1 },
-  { id: "1m", apiValue: "1m", seconds: 60 },
-  { id: "3m", apiValue: "3m", seconds: 180 },
-  { id: "5m", apiValue: "5m", seconds: 300 },
-  { id: "15m", apiValue: "15m", seconds: 900 },
-  { id: "30m", apiValue: "30m", seconds: 1800 },
-  { id: "1h", apiValue: "1h", seconds: 3600 },
-  { id: "2h", apiValue: "2h", seconds: 7200 },
-  { id: "4h", apiValue: "4h", seconds: 14400 },
-  { id: "6h", apiValue: "6h", seconds: 21600 },
-  { id: "8h", apiValue: "8h", seconds: 28800 },
-  { id: "12h", apiValue: "12h", seconds: 43200 },
-  { id: "1D", apiValue: "1d", seconds: 86400 },
-  { id: "1W", apiValue: "1w", seconds: 604800 },
-  { id: "1M", apiValue: "1M", seconds: 2592000 },
-];
-
 const POLYGON_SPANS: Record<string, { multiplier: number; timespan: string }> = {
   "1s": { multiplier: 1, timespan: "second" },
   "5s": { multiplier: 5, timespan: "second" },
@@ -128,8 +110,8 @@ const TWELVE_DATA_SPANS: Record<string, string> = {
 async function fetchBinance(
   pair: string,
   tf: SuperchartTimeframe,
-  startMs: number,
-  endMs: number,
+  startMs: number | undefined,
+  endMs: number | undefined,
   limit: number,
 ): Promise<SuperchartCandleResponse> {
   const resolved = selectOptimalSourceInterval(tf, BINANCE_NATIVE_INTERVALS);
@@ -144,49 +126,90 @@ async function fetchBinance(
   }
 
   const native = resolved.source.apiValue;
-  const rawLimit = resolved.aggregated
+  const rawLimitTarget = resolved.aggregated
     ? resolved.source.seconds < 60
-      ? 1000
-      : Math.min(1000, limit * Math.max(2, resolved.multiplier))
-    : Math.min(1000, limit);
-  const url = new URL("https://data-api.binance.vision/api/v3/klines");
-  url.searchParams.set("symbol", pair);
-  url.searchParams.set("interval", native);
-  url.searchParams.set("limit", String(Math.max(100, Math.min(1000, rawLimit))));
-  if (Number.isFinite(startMs) && startMs > 0) url.searchParams.set("startTime", String(startMs));
-  if (Number.isFinite(endMs) && endMs > 0) url.searchParams.set("endTime", String(endMs));
+      ? Math.min(3000, limit * Math.max(2, resolved.multiplier))
+      : Math.min(5000, limit * Math.max(2, resolved.multiplier))
+    : Math.min(5000, limit);
+  const maxPages = Math.max(1, Math.min(5, Math.ceil(rawLimitTarget / 1000)));
+  const nowMs = Date.now();
+  const effectiveStartMs = startMs !== undefined && Number.isFinite(startMs) && startMs > 0 ? startMs : undefined;
+  let cursorEndMs =
+    endMs !== undefined && Number.isFinite(endMs) && endMs > 0 ? Math.min(nowMs, endMs) : undefined;
 
-  const resp = await fetch(url.toString(), { signal: AbortSignal.timeout(12000) });
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => resp.statusText);
+  const collected = new Map<number, CandleBar>();
+  let lastErrorStatus = 0;
+  let lastErrorText = "";
+
+  for (let page = 0; page < maxPages; page++) {
+    const remaining = rawLimitTarget - collected.size;
+    if (remaining <= 0) break;
+    const batchLimit = Math.max(100, Math.min(1000, remaining));
+
+    const url = new URL("https://data-api.binance.vision/api/v3/klines");
+    url.searchParams.set("symbol", pair);
+    url.searchParams.set("interval", native);
+    url.searchParams.set("limit", String(batchLimit));
+    // Paginate backwards via endTime so we always serve the latest bars in range (never 2017 genesis)
+    if (cursorEndMs !== undefined) {
+      url.searchParams.set("endTime", String(Math.floor(cursorEndMs)));
+    }
+
+    const resp = await fetch(url.toString(), { signal: AbortSignal.timeout(12000) });
+    if (!resp.ok) {
+      lastErrorStatus = resp.status;
+      lastErrorText = await resp.text().catch(() => resp.statusText);
+      break;
+    }
+
+    const raw = (await resp.json()) as any[];
+    if (!Array.isArray(raw) || raw.length === 0) break;
+
+    let oldestMs = Number.POSITIVE_INFINITY;
+    let added = 0;
+    for (const row of raw) {
+      const openMs = Number(row[0]);
+      const tSec = Math.floor(openMs / 1000);
+      if (!Number.isFinite(openMs) || !Number.isFinite(tSec)) continue;
+      if (openMs < oldestMs) oldestMs = openMs;
+      if (effectiveStartMs !== undefined && openMs < effectiveStartMs) continue;
+      if (!collected.has(tSec)) added++;
+      collected.set(tSec, {
+        time: tSec,
+        open: Number(row[1]),
+        high: Number(row[2]),
+        low: Number(row[3]),
+        close: Number(row[4]),
+        volume: Number(row[5]),
+      });
+    }
+
+    if (added === 0 || !Number.isFinite(oldestMs)) break;
+    if (effectiveStartMs !== undefined && oldestMs <= effectiveStartMs) break;
+    if (raw.length < batchLimit) break;
+    cursorEndMs = oldestMs - 1;
+  }
+
+  if (collected.size === 0 && lastErrorStatus > 0) {
     return {
       ok: false,
       candles: [],
       providerUsed: "Binance Public API",
       earliestAvailableDate: "2017-08-17",
-      message: `Binance error (${resp.status}): ${errText.slice(0, 140)}`,
+      message: `Binance error (${lastErrorStatus}): ${lastErrorText.slice(0, 140)}`,
     };
   }
 
-  const raw = (await resp.json()) as any[];
-  let candles: CandleBar[] = raw.map((row) => ({
-    time: Math.floor(Number(row[0]) / 1000),
-    open: Number(row[1]),
-    high: Number(row[2]),
-    low: Number(row[3]),
-    close: Number(row[4]),
-    volume: Number(row[5]),
-  }));
-
+  let candles = Array.from(collected.values()).sort((a, b) => a.time - b.time);
   if (resolved.aggregated) {
-    candles = aggregateCandlesToTimeframe(candles, tf);
+    candles = aggregateCandlesToTimeframe(candles, tf, "utc");
   }
 
   return {
     ok: true,
     candles: candles.slice(-limit),
     providerUsed: resolved.aggregated ? `Binance Public API (${native} → ${tf})` : "Binance Public API",
-    earliestAvailableDate: "2017-08-17",
+    earliestAvailableDate: candles.length > 0 ? new Date(candles[0]!.time * 1000).toISOString().slice(0, 10) : "2017-08-17",
   };
 }
 
@@ -519,7 +542,13 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
     }
 
     if ((preferred === "binance" || preferred === "auto") && meta.providers.binance) {
-      return fetchBinance(meta.providers.binance, tf, startMs, endMs, limit);
+      return fetchBinance(
+        meta.providers.binance,
+        tf,
+        data.startDate?.trim() ? startMs : undefined,
+        data.endDate?.trim() ? endMs : undefined,
+        limit,
+      );
     }
 
     if (isDxy) {

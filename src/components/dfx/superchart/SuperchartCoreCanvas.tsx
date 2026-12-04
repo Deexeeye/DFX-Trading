@@ -30,6 +30,7 @@ import type {
 } from "./types";
 import { getSuperchartSymbolInfo, tfSeconds } from "./types";
 import { transformCandlesByType } from "@/lib/superchart/chart-transforms";
+import { getNextCandleCloseSec, getSessionAlignmentForSymbol } from "@/lib/superchart/timeframes";
 import {
   computeIndicator,
   evaluateCustomStudyExpression,
@@ -171,6 +172,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
   const needEarlierRef = useRef(onNeedEarlierHistory);
   needEarlierRef.current = onNeedEarlierHistory;
   const lastHistoryFetchMsRef = useRef(0);
+  const initialViewportKeyRef = useRef<string>("");
 
   const [hoveredCandle, setHoveredCandle] = useState<CandleBar | null>(null);
   const [countdownText, setCountdownText] = useState<string>("");
@@ -233,9 +235,10 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       setCountdownText("");
       return;
     }
+    const alignment = getSessionAlignmentForSymbol(symbol);
     const tick = () => {
       const last = candles[candles.length - 1]!;
-      const nextClose = last.time + secPerBar;
+      const nextClose = getNextCandleCloseSec(last.time, timeframe, alignment);
       const rem = Math.max(0, nextClose - Math.floor(Date.now() / 1000));
       const h = Math.floor(rem / 3600);
       const m = Math.floor((rem % 3600) / 60);
@@ -249,7 +252,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
-  }, [prefs.showCountdown, isLiveStreaming, candles, secPerBar]);
+  }, [prefs.showCountdown, isLiveStreaming, candles, timeframe, symbol]);
 
   // Coordinate converters supporting negative/future bar extrapolation
   const timeToX = useCallback(
@@ -835,6 +838,8 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       rightPriceScale: {
         borderColor: isDark ? "#2A2E39" : "#E0E3EB",
         autoScale: prefs.autoScale,
+        alignLabels: true,
+        scaleMargins: { top: 0.08, bottom: 0.08 },
         mode:
           prefs.priceScaleMode === "logarithmic"
             ? PriceScaleMode.Logarithmic
@@ -848,6 +853,10 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
         secondsVisible: ["1s", "5s", "15s", "30s"].includes(timeframe),
         rightOffset: 10,
         barSpacing: prefs.barSpacing,
+        minBarSpacing: 1.5,
+        lockVisibleTimeRangeOnResize: true,
+        rightBarStaysOnScroll: true,
+        shiftVisibleRangeOnNewBar: true,
       },
     });
 
@@ -1183,6 +1192,18 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       len: displayCandles.length,
       hasVol,
     };
+
+    // Match TradingView initial zoom & auto-scroll: show the latest ~140 bars cleanly on symbol/timeframe switch
+    const vpKey = `${symbol}|${timeframe}`;
+    if (displayCandles.length > 0 && initialViewportKeyRef.current !== vpKey) {
+      initialViewportKeyRef.current = vpKey;
+      const len = displayCandles.length;
+      const visibleBars = Math.min(len, 140);
+      chart.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, len - visibleBars),
+        to: len + 8,
+      });
+    }
     renderOverlay();
   }, [
     candles,

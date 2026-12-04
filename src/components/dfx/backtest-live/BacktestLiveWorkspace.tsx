@@ -16,6 +16,7 @@ import {
   type LiveQuoteTick,
   type StreamConnectionStatus,
 } from "@/lib/superchart/streaming";
+import { getSessionAlignmentForSymbol } from "@/lib/superchart/timeframes";
 import { normalizeCanonicalSymbol, type SuperchartTimeframe } from "@/components/dfx/superchart/types";
 import {
   loadCachedCandles,
@@ -446,7 +447,8 @@ export function BacktestLiveWorkspace() {
       onTickUpdate: (tick) => {
         setLiveTick(tick);
         setStreamError(null);
-        setCandles((prev) => mergeLiveTickIntoCandles(prev, tick, streamTf));
+        const alignment = getSessionAlignmentForSymbol(canonical, providerConfig.preferredProvider);
+        setCandles((prev) => mergeLiveTickIntoCandles(prev, tick, streamTf, alignment));
         setQuotes((prev) => ({
           ...prev,
           [canonical]: {

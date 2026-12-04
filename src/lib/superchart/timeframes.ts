@@ -11,6 +11,8 @@ export interface TimeframeSpec {
   isCustom?: boolean;
 }
 
+export type SessionAlignmentMode = "utc" | "oanda-ny";
+
 export const STANDARD_TIMEFRAMES: TimeframeSpec[] = [
   { id: "1s", label: "1 second", shortLabel: "1s", seconds: 1, group: "Seconds", unit: "s", value: 1 },
   { id: "5s", label: "5 seconds", shortLabel: "5s", seconds: 5, group: "Seconds", unit: "s", value: 5 },
@@ -34,6 +36,24 @@ export const STANDARD_TIMEFRAMES: TimeframeSpec[] = [
   { id: "1D", label: "1 day", shortLabel: "D", seconds: 86400, group: "Days+", unit: "D", value: 1 },
   { id: "1W", label: "1 week", shortLabel: "W", seconds: 604800, group: "Days+", unit: "W", value: 1 },
   { id: "1M", label: "1 month", shortLabel: "M", seconds: 2592000, group: "Days+", unit: "M", value: 1 },
+];
+
+export const BINANCE_NATIVE_INTERVALS: readonly NativeIntervalOption[] = [
+  { id: "1s", apiValue: "1s", seconds: 1 },
+  { id: "1m", apiValue: "1m", seconds: 60 },
+  { id: "3m", apiValue: "3m", seconds: 180 },
+  { id: "5m", apiValue: "5m", seconds: 300 },
+  { id: "15m", apiValue: "15m", seconds: 900 },
+  { id: "30m", apiValue: "30m", seconds: 1800 },
+  { id: "1h", apiValue: "1h", seconds: 3600 },
+  { id: "2h", apiValue: "2h", seconds: 7200 },
+  { id: "4h", apiValue: "4h", seconds: 14400 },
+  { id: "6h", apiValue: "6h", seconds: 21600 },
+  { id: "8h", apiValue: "8h", seconds: 28800 },
+  { id: "12h", apiValue: "12h", seconds: 43200 },
+  { id: "1D", apiValue: "1d", seconds: 86400 },
+  { id: "1W", apiValue: "1w", seconds: 604800 },
+  { id: "1M", apiValue: "1M", seconds: 2592000 },
 ];
 
 export interface NativeIntervalOption {
@@ -142,13 +162,119 @@ export function getTimeframeSeconds(tf: string): number {
   return parseTimeframeSpec(tf)?.seconds ?? 900;
 }
 
+const NY_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  weekday: "short",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+const DOW_MAP: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+function getNyWallClockParts(unixSec: number): {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  dow: number;
+} {
+  const parts = NY_FORMATTER.formatToParts(new Date(unixSec * 1000));
+  let year = 1970;
+  let month = 1;
+  let day = 1;
+  let hour = 0;
+  let dow = 0;
+  for (const p of parts) {
+    if (p.type === "year") year = Number(p.value);
+    else if (p.type === "month") month = Number(p.value);
+    else if (p.type === "day") day = Number(p.value);
+    else if (p.type === "hour") hour = Number(p.value) % 24;
+    else if (p.type === "weekday") dow = DOW_MAP[p.value] ?? 0;
+  }
+  return { year, month, day, hour, dow };
+}
+
+/**
+ * Computes exact UTC Unix seconds for 17:00:00 America/New_York on the given NY calendar date
+ * (supports negative/out-of-range days via Date.UTC normalization and handles EST/EDT DST automatically).
+ */
+function ny17ToUnixSec(year: number, month: number, day: number): number {
+  const norm = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  const nyY = norm.getUTCFullYear();
+  const nyM = norm.getUTCMonth() + 1;
+  const nyD = norm.getUTCDate();
+  const est = Math.floor(Date.UTC(nyY, nyM - 1, nyD, 22, 0, 0) / 1000);
+  const actualHour = getNyWallClockParts(est).hour;
+  if (actualHour === 17) return est;
+  if (actualHour === 18) return est - 3600;
+  return est + (17 - actualHour) * 3600;
+}
+
 /**
  * Aligns any UTC epoch timestamp (seconds) to the exact start of its candle bucket.
- * Handles fixed-second intervals, UTC midnight days, UTC Monday weeks, and UTC 1st-of-month bars.
+ * - "utc": pure 00:00 UTC calendar alignment (Binance Crypto, BiQuote DXY)
+ * - "oanda-ny": OANDA / TradingView FX & Metals 17:00 America/New_York daily rollover,
+ *   Friday 17:00 NY weekly open, and last-day-of-month 17:00 NY monthly open.
  */
-export function getCandleBucketStart(timeSec: number, tf: string): number {
+export function getCandleBucketStart(
+  timeSec: number,
+  tf: string,
+  alignment: SessionAlignmentMode = "utc",
+): number {
   const spec = parseTimeframeSpec(tf);
   if (!spec) return Math.floor(timeSec / 900) * 900;
+
+  if (alignment === "oanda-ny" && spec.seconds >= 60) {
+    const ny = getNyWallClockParts(timeSec);
+
+    if (spec.unit === "M") {
+      const tradeDate = new Date(Date.UTC(ny.year, ny.month - 1, ny.day + (ny.hour >= 17 ? 1 : 0)));
+      const ty = tradeDate.getUTCFullYear();
+      const tm0 = tradeDate.getUTCMonth();
+      const alignedM0 = Math.floor(tm0 / spec.value) * spec.value;
+      return ny17ToUnixSec(ty, alignedM0 + 1, 0);
+    }
+
+    if (spec.unit === "W") {
+      const daysSinceFriday = ((ny.dow + 2) % 7) + (ny.dow === 5 && ny.hour < 17 ? 7 : 0);
+      if (spec.value === 1) {
+        return ny17ToUnixSec(ny.year, ny.month, ny.day - daysSinceFriday);
+      }
+      const friDate = new Date(Date.UTC(ny.year, ny.month - 1, ny.day - daysSinceFriday));
+      const weekIdx = Math.floor((Date.UTC(friDate.getUTCFullYear(), friDate.getUTCMonth(), friDate.getUTCDate()) - Date.UTC(1970, 0, 2)) / (7 * 86400000));
+      const alignedWeekIdx = Math.floor(weekIdx / spec.value) * spec.value;
+      const targetFri = new Date(Date.UTC(1970, 0, 2) + alignedWeekIdx * 7 * 86400000);
+      return ny17ToUnixSec(targetFri.getUTCFullYear(), targetFri.getUTCMonth() + 1, targetFri.getUTCDate());
+    }
+
+    const daysBack = ny.hour >= 17 ? 0 : 1;
+    const sessionOpenSec = ny17ToUnixSec(ny.year, ny.month, ny.day - daysBack);
+
+    if (spec.unit === "D") {
+      if (spec.value === 1) return sessionOpenSec;
+      const tradeDate = new Date(Date.UTC(ny.year, ny.month - 1, ny.day + (ny.hour >= 17 ? 1 : 0)));
+      const dayIdx = Math.floor(Date.UTC(tradeDate.getUTCFullYear(), tradeDate.getUTCMonth(), tradeDate.getUTCDate()) / 86400000);
+      const alignedDayIdx = Math.floor(dayIdx / spec.value) * spec.value;
+      const openDate = new Date(alignedDayIdx * 86400000 - 86400000);
+      return ny17ToUnixSec(openDate.getUTCFullYear(), openDate.getUTCMonth() + 1, openDate.getUTCDate());
+    }
+
+    const elapsed = Math.max(0, timeSec - sessionOpenSec);
+    return sessionOpenSec + Math.floor(elapsed / spec.seconds) * spec.seconds;
+  }
 
   if (spec.unit === "M") {
     const d = new Date(timeSec * 1000);
@@ -173,6 +299,31 @@ export function getCandleBucketStart(timeSec: number, tf: string): number {
 
   const step = Math.max(1, spec.seconds);
   return Math.floor(timeSec / step) * step;
+}
+
+/**
+ * Returns the next exact candle close timestamp (Unix seconds) after `candleOpenSec`.
+ */
+export function getNextCandleCloseSec(
+  candleOpenSec: number,
+  tf: string,
+  alignment: SessionAlignmentMode = "utc",
+): number {
+  const spec = parseTimeframeSpec(tf);
+  if (!spec) return candleOpenSec + 900;
+  if (spec.unit === "D" || spec.unit === "W" || spec.unit === "M") {
+    const stepProbe = candleOpenSec + spec.seconds + 172800;
+    const approxMid = candleOpenSec + (spec.unit === "M" ? 32 * 86400 : spec.seconds + 7200);
+    // Probe forward until bucket advances
+    let probe = candleOpenSec + (spec.unit === "M" ? 27 * 86400 : spec.unit === "W" ? 6 * 86400 : 22 * 3600);
+    const limit = Math.max(stepProbe, approxMid);
+    while (probe <= limit) {
+      const nextBucket = getCandleBucketStart(probe, tf, alignment);
+      if (nextBucket > candleOpenSec) return nextBucket;
+      probe += 3600;
+    }
+  }
+  return candleOpenSec + spec.seconds;
 }
 
 export type SourceIntervalResolution =
@@ -251,9 +402,31 @@ export function selectOptimalSourceInterval(
  * Preserves chronological UTC order, never peeks ahead, deduplicates timestamps, and
  * sums volume only when genuine source volume is present.
  */
+export function getSessionAlignmentForSymbol(
+  symbol: string,
+  preferredProvider?: string,
+): SessionAlignmentMode {
+  const clean = symbol.trim().toUpperCase();
+  if (clean === "DXY" || clean === "TVC:DXY" || clean === "TVCDXY" || preferredProvider === "biquote") {
+    return "utc";
+  }
+  const stripped = clean.replace(/^(OANDA|BINANCE|TVC|COINBASE|BITSTAMP|FX|INDEX):/, "");
+  if (
+    preferredProvider !== "oanda" &&
+    /BTC|ETH|SOL|BNB|XRP|ADA|DOGE/.test(stripped)
+  ) {
+    return "utc";
+  }
+  if (preferredProvider === "oanda" || preferredProvider === "auto" || !preferredProvider) {
+    return "oanda-ny";
+  }
+  return "utc";
+}
+
 export function aggregateCandlesToTimeframe(
   sourceBars: CandleBar[],
   targetTf: string,
+  alignment: SessionAlignmentMode = "utc",
 ): CandleBar[] {
   if (sourceBars.length === 0) return [];
 
@@ -275,7 +448,7 @@ export function aggregateCandlesToTimeframe(
 
   const buckets = new Map<number, CandleBar>();
   for (const bar of ordered) {
-    const bt = getCandleBucketStart(bar.time, targetTf);
+    const bt = getCandleBucketStart(bar.time, targetTf, alignment);
     const prev = buckets.get(bt);
     if (!prev) {
       buckets.set(bt, {
