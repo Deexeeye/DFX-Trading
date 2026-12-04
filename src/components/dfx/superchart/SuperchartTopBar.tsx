@@ -74,6 +74,7 @@ const PINNED_TFS: SuperchartTimeframe[] = ["1m", "5m", "15m", "30m", "1h", "4h",
 
 const QUICK_SWITCH_MARKETS: { symbol: string; label: string; tag: string }[] = [
   { symbol: "BTCUSD", label: "BTC/USD", tag: "Binance" },
+  { symbol: "XAUUSD", label: "XAU/USD", tag: "OANDA" },
   { symbol: "EURUSD", label: "EUR/USD", tag: "OANDA FX" },
   { symbol: "GBPUSD", label: "GBP/USD", tag: "OANDA FX" },
   { symbol: "USDCHF", label: "USD/CHF", tag: "OANDA FX" },
@@ -81,6 +82,7 @@ const QUICK_SWITCH_MARKETS: { symbol: string; label: string; tag: string }[] = [
   { symbol: "AUDUSD", label: "AUD/USD", tag: "OANDA FX" },
   { symbol: "USDCAD", label: "USD/CAD", tag: "OANDA FX" },
   { symbol: "NZDUSD", label: "NZD/USD", tag: "OANDA FX" },
+  { symbol: "DXY", label: "DXY", tag: "TVC / Index" },
 ];
 
 export function SuperchartTopBar(props: SuperchartTopBarProps) {

@@ -210,8 +210,8 @@ async function fetchBinance(
 async function fetchTwelveData(
   tdSymbol: string,
   tf: SuperchartTimeframe,
-  startDate: string,
-  endDate: string,
+  startDate: string | undefined,
+  endDate: string | undefined,
   limit: number,
   apiKey: string,
 ): Promise<SuperchartCandleResponse> {
@@ -240,15 +240,23 @@ async function fetchTwelveData(
   url.searchParams.set("symbol", tdSymbol);
   url.searchParams.set("interval", interval || "1day");
   url.searchParams.set("outputsize", String(Math.min(5000, aggSec ? limit * 3 : limit)));
-  url.searchParams.set("order", "ASC");
+  // When no explicit startDate is given, request DESC so Twelve Data returns the latest bars
+  // instead of starting from 2000-01-01; and avoid date-only end_date truncating today's intraday bars.
+  url.searchParams.set("order", startDate ? "ASC" : "DESC");
   url.searchParams.set("timezone", "UTC");
   if (startDate) url.searchParams.set("start_date", startDate);
-  if (endDate) url.searchParams.set("end_date", endDate);
+  if (endDate) {
+    url.searchParams.set(
+      "end_date",
+      /^\d{4}-\d{2}-\d{2}$/.test(endDate.trim()) ? `${endDate.trim()} 23:59:59` : endDate,
+    );
+  }
   url.searchParams.set("apikey", apiKey);
 
   const resp = await fetch(url.toString(), { signal: AbortSignal.timeout(15000) });
   const payload = (await resp.json()) as any;
   if (!resp.ok || payload.status === "error" || !Array.isArray(payload.values)) {
+    console.warn(`[MarketData] Twelve Data error for ${tdSymbol} (${interval}): HTTP ${resp.status} - ${payload?.message || "no values"}`);
     return {
       ok: false,
       candles: [],
@@ -423,12 +431,25 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
     const preferred = data.provider ?? "auto";
 
     const isSubMinute = tf === "1s" || tf === "5s" || tf === "15s" || tf === "30s" || data.timeframe === "45s";
+    const isDxy = meta.symbol === "DXY" || meta.symbol === "TVCDXY";
 
-    // Route OANDA explicitly selected OR Auto-routed for FX/Metals/OANDA instruments when configured
+    if (isDxy && preferred === "oanda") {
+      return {
+        ok: false,
+        candles: [],
+        providerUsed: "TVC / Index Feed Required",
+        earliestAvailableDate: null,
+        requiresConfiguration: true,
+        message:
+          "DXY is never fetched from OANDA. TradingView TVC:DXY has no public REST API; configure TWELVE_DATA_API_KEY (Twelve Data 'DXY'), EODHD_API_KEY ('DXY.INDX'), or upload historical CSV/JSON.",
+      };
+    }
+
+    // Route OANDA explicitly selected OR Auto-routed for FX/Metals/OANDA instruments when configured (never DXY)
     const oandaCreds = await getOandaCredentials();
     let oandaDisabledNote: string | null = null;
-    const oandaCandidate = resolveOandaInstrumentName(meta.symbol);
-    if (preferred === "oanda" || (preferred === "auto" && !meta.providers.binance && Boolean(oandaCandidate))) {
+    const oandaCandidate = isDxy ? null : resolveOandaInstrumentName(meta.symbol);
+    if (preferred === "oanda" || (preferred === "auto" && !isDxy && !meta.providers.binance && Boolean(oandaCandidate))) {
       if (oandaCreds) {
         const oandaRes = await fetchOandaHistoricalCandles({
           symbol: meta.symbol,
@@ -437,6 +458,9 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
           ...(data.endDate ? { endDate: data.endDate } : {}),
           limit,
         });
+        console.info(
+          `[MarketData] OANDA candles symbol=${meta.symbol} tf=${tf} ok=${oandaRes.ok} count=${oandaRes.candles.length}${oandaRes.message ? ` msg="${oandaRes.message}"` : ""}`,
+        );
         if (oandaRes.ok || preferred === "oanda") {
           return oandaRes;
         }
@@ -460,7 +484,7 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
       return fetchPolygon(meta.providers.polygon, tf, startDate, endDate, limit, polygonKey);
     }
     if ((preferred === "twelvedata" || preferred === "auto") && twelveKey && meta.providers.twelveData) {
-      return fetchTwelveData(meta.providers.twelveData, tf, startDate, endDate, limit, twelveKey);
+      return fetchTwelveData(meta.providers.twelveData, tf, data.startDate, data.endDate, limit, twelveKey);
     }
     if ((preferred === "polygon" || preferred === "auto") && polygonKey && meta.providers.polygon) {
       return fetchPolygon(meta.providers.polygon, tf, startDate, endDate, limit, polygonKey);
@@ -500,6 +524,25 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
       return fetchBinance(meta.providers.binance, tf, startMs, endMs, limit);
     }
 
+    if (isDxy) {
+      console.warn(`[MarketData] DXY requested (${tf}) without configured Twelve Data / EODHD / Polygon key.`);
+      return {
+        ok: false,
+        candles: [],
+        providerUsed: "TVC:DXY (Key Required)",
+        earliestAvailableDate: null,
+        requiresConfiguration: true,
+        supportedProviders: [
+          "Twelve Data (TWELVE_DATA_API_KEY — symbol: DXY)",
+          "EODHD (EODHD_API_KEY — symbol: DXY.INDX, Daily+)",
+          "Polygon.io Indices (POLYGON_API_KEY — symbol: I:DXY)",
+          "Historical CSV/JSON Import",
+        ],
+        message:
+          "TradingView TVC:DXY does not provide a public REST API. Configure TWELVE_DATA_API_KEY (recommended for intraday + daily DXY), EODHD_API_KEY (DXY.INDX), or upload a DXY CSV/JSON file.",
+      };
+    }
+
     return {
       ok: false,
       candles: [],
@@ -522,11 +565,19 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
 
 export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
   .validator(
-    (req: { symbols: string[]; apiKeys?: { twelveDataKey?: string | undefined; polygonKey?: string | undefined } }) => req,
+    (req: {
+      symbols: string[];
+      apiKeys?: {
+        twelveDataKey?: string | undefined;
+        polygonKey?: string | undefined;
+        eodhdKey?: string | undefined;
+      };
+    }) => req,
   )
   .handler(async ({ data }): Promise<WatchlistQuote[]> => {
     const env = typeof process !== "undefined" ? process.env : {};
     const twelveKey = data.apiKeys?.twelveDataKey || env["TWELVE_DATA_API_KEY"];
+    const eodKey = data.apiKeys?.eodhdKey || env["EODHD_API_KEY"];
     const results: WatchlistQuote[] = [];
 
     const binanceSyms = data.symbols
@@ -593,19 +644,59 @@ export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
       }
     }
 
-    const nonBinanceSyms = data.symbols.filter((s) => !binanceMap.has(s));
+    const nonBinanceOandaSyms = data.symbols.filter(
+      (s) => !binanceMap.has(s) && s.toUpperCase() !== "DXY" && s.toUpperCase() !== "TVCDXY",
+    );
     const oandaMap = new Map<string, WatchlistQuote>();
-    if (nonBinanceSyms.length > 0) {
-      const oandaQuotes = await fetchOandaPricingSnapshot(nonBinanceSyms).catch(() => []);
+    if (nonBinanceOandaSyms.length > 0) {
+      const oandaQuotes = await fetchOandaPricingSnapshot(nonBinanceOandaSyms).catch(() => []);
       for (const oq of oandaQuotes) {
         if (oq.last !== null) oandaMap.set(oq.symbol, oq);
       }
+    }
+
+    const eodMap = new Map<string, WatchlistQuote>();
+    if (eodKey) {
+      const eodSyms = data.symbols
+        .filter((s) => !binanceMap.has(s) && !oandaMap.has(s) && !tdMap.has(s))
+        .map((s) => ({ s, eod: getSuperchartSymbolInfo(s).providers.eodhd }))
+        .filter((x): x is { s: string; eod: string } => Boolean(x.eod));
+
+      await Promise.all(
+        eodSyms.map(async ({ s, eod }) => {
+          try {
+            const r = await fetch(
+              `https://eodhd.com/api/real-time/${encodeURIComponent(eod)}?api_token=${encodeURIComponent(eodKey)}&fmt=json`,
+              { signal: AbortSignal.timeout(6000) },
+            );
+            if (r.ok) {
+              const q = (await r.json()) as any;
+              const last = Number(q.close ?? q.previousClose);
+              if (Number.isFinite(last) && last > 0) {
+                const chg = Number(q.change);
+                const chgPct = Number(q.change_p);
+                eodMap.set(s, {
+                  symbol: s,
+                  last,
+                  change: Number.isFinite(chg) ? chg : null,
+                  changePct: Number.isFinite(chgPct) ? chgPct : null,
+                  source: "EODHD",
+                  updatedAt: new Date().toISOString(),
+                });
+              }
+            }
+          } catch {
+            // ignore EODHD quote timeout
+          }
+        }),
+      );
     }
 
     for (const sym of data.symbols) {
       if (binanceMap.has(sym)) results.push(binanceMap.get(sym)!);
       else if (oandaMap.has(sym)) results.push(oandaMap.get(sym)!);
       else if (tdMap.has(sym)) results.push(tdMap.get(sym)!);
+      else if (eodMap.has(sym)) results.push(eodMap.get(sym)!);
       else results.push({ symbol: sym, last: null, change: null, changePct: null, source: "Awaiting Feed" });
     }
     return results;

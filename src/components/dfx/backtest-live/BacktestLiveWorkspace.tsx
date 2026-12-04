@@ -342,6 +342,7 @@ export function BacktestLiveWorkspace() {
           apiKeys: {
             twelveDataKey: providerConfig.twelveDataKey,
             polygonKey: providerConfig.polygonKey,
+            eodhdKey: providerConfig.eodhdKey,
           },
         },
       });
@@ -353,7 +354,7 @@ export function BacktestLiveWorkspace() {
     } finally {
       setQuotesLoading(false);
     }
-  }, [watchlist, providerConfig.twelveDataKey, providerConfig.polygonKey]);
+  }, [watchlist, providerConfig.twelveDataKey, providerConfig.polygonKey, providerConfig.eodhdKey]);
 
   useEffect(() => {
     refreshQuotes();
@@ -376,7 +377,8 @@ export function BacktestLiveWorkspace() {
     const streamTf = (timeframe === "D" ? "1D" : timeframe === "W" ? "1W" : timeframe === "M" ? "1M" : timeframe) as SuperchartTimeframe;
 
     let alive = true;
-    if (!meta.providers?.binance || providerConfig.preferredProvider === "oanda") {
+    const isDxy = canonical === "DXY" || canonical === "TVCDXY";
+    if (!isDxy && (!meta.providers?.binance || providerConfig.preferredProvider === "oanda") && meta.providers?.oanda) {
       fetchOandaSymbolPricing({ data: { symbols: [symbol] } })
         .then((res) => {
           if (!alive || !res.ok || res.quotes.length === 0) return;
@@ -409,6 +411,27 @@ export function BacktestLiveWorkspace() {
         if (s === "connected") setStreamError(null);
       },
       onErrorMessage: (msg) => setStreamError(msg),
+      ...(isDxy
+        ? {
+            pollExternalQuote: async () => {
+              const list = await fetchWatchlistQuotes({
+                data: {
+                  symbols: ["DXY"],
+                  apiKeys: {
+                    twelveDataKey: providerConfig.twelveDataKey,
+                    polygonKey: providerConfig.polygonKey,
+                    eodhdKey: providerConfig.eodhdKey,
+                  },
+                },
+              });
+              const q = list.find((x) => x.symbol === "DXY");
+              if (q && q.last !== null) {
+                return { last: q.last, timeMs: q.updatedAt ? Date.parse(q.updatedAt) : Date.now() };
+              }
+              return null;
+            },
+          }
+        : {}),
       onTickUpdate: (tick) => {
         setLiveTick(tick);
         setStreamError(null);

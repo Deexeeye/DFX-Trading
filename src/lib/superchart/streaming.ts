@@ -32,6 +32,7 @@ export interface StreamHandlers {
   onStatusChange: (status: StreamConnectionStatus) => void;
   onErrorMessage?: (message: string) => void;
   preferredProvider?: DataProviderId;
+  pollExternalQuote?: () => Promise<{ last: number; timeMs?: number } | null>;
 }
 
 const BINANCE_WS_TF: Partial<Record<SuperchartTimeframe, string>> = {
@@ -409,13 +410,62 @@ export function connectMarketStream(
   timeframe: SuperchartTimeframe,
   handlers: StreamHandlers,
 ): () => void {
-  const info = getSuperchartSymbolInfo(symbol);
+  const canonical = normalizeCanonicalSymbol(symbol);
+  const info = getSuperchartSymbolInfo(canonical);
   const preferred = handlers.preferredProvider ?? "auto";
   const binancePair = info.providers.binance?.toLowerCase();
   const wsTf = BINANCE_WS_TF[timeframe];
 
   if (preferred !== "oanda" && binancePair && wsTf) {
     return connectBinanceStream(binancePair, wsTf, handlers);
+  }
+
+  // DXY must NEVER be requested from OANDA
+  if (canonical === "DXY" || canonical === "TVCDXY") {
+    let closed = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    if (handlers.pollExternalQuote) {
+      const runPoll = async () => {
+        if (closed) return;
+        try {
+          const q = await handlers.pollExternalQuote?.();
+          if (closed) return;
+          if (q && Number.isFinite(q.last)) {
+            handlers.onStatusChange("rest-polling");
+            handlers.onTickUpdate?.({
+              symbol: "DXY",
+              bid: q.last,
+              ask: q.last,
+              mid: q.last,
+              spread: 0,
+              spreadPips: 0,
+              timeMs: q.timeMs ?? Date.now(),
+              tradeable: true,
+              source: "DXY REST",
+            });
+          } else {
+            handlers.onStatusChange("error");
+            handlers.onErrorMessage?.(
+              "DXY requires an authorized index API key (TWELVE_DATA_API_KEY or EODHD_API_KEY); DXY is not requested from OANDA.",
+            );
+          }
+        } catch {
+          if (!closed) handlers.onStatusChange("error");
+        }
+      };
+      handlers.onStatusChange("connecting");
+      void runPoll();
+      timer = setInterval(runPoll, 30000);
+    } else {
+      handlers.onStatusChange("error");
+      handlers.onErrorMessage?.(
+        "DXY requires an authorized index provider (Twelve Data / EODHD / Polygon); DXY is not requested from OANDA.",
+      );
+    }
+    return () => {
+      closed = true;
+      if (timer) clearInterval(timer);
+    };
   }
 
   return connectOandaBackendStream(symbol, handlers);

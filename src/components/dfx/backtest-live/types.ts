@@ -74,15 +74,15 @@ export interface WatchlistSymbolMeta {
 export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
   {
     symbol: "DXY",
-    displayName: "US Dollar Index",
+    displayName: "US Dollar Index (TVC Ref)",
     assetClass: "Index",
     decimals: 3,
     pipSize: 0.01,
     contractSize: 1000,
-    earliestNote: "2000-01-01 (via configured data provider or CSV)",
+    earliestNote: "TVC:DXY has no public REST API; configure Twelve Data (TWELVE_DATA_API_KEY), EODHD (EODHD_API_KEY), Polygon (POLYGON_API_KEY), or CSV.",
     badgeCode: "DXY",
     badgeColor: "#16a34a",
-    providers: { twelveData: "DXY", eodhd: "DXY.INDX" },
+    providers: { twelveData: "DXY", eodhd: "DXY.INDX", polygon: "I:DXY" },
   },
   {
     symbol: "EURUSD",

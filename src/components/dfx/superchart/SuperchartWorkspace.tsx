@@ -389,6 +389,7 @@ export function SuperchartWorkspace() {
           apiKeys: {
             twelveDataKey: providerConfig.twelveDataKey,
             polygonKey: providerConfig.polygonKey,
+            eodhdKey: providerConfig.eodhdKey,
           },
         },
       });
@@ -479,11 +480,14 @@ export function SuperchartWorkspace() {
     [alerts, symbol, symInfo.decimals, userId],
   );
 
-  // Fetch initial OANDA Bid/Ask/Spread snapshot for active symbol immediately (before first tick or when closed)
+  // Fetch initial OANDA Bid/Ask/Spread snapshot for active symbol immediately (never request DXY from OANDA)
   useEffect(() => {
     if (replayActive || replaySelecting) return;
+    const canonical = normalizeCanonicalSymbol(symbol);
+    if (canonical === "DXY" || canonical === "TVCDXY") return;
     const info = getSuperchartSymbolInfo(symbol);
     if (info.providers.binance && providerConfig.preferredProvider !== "oanda") return;
+    if (!info.providers.oanda && !discoveredOanda.some((d) => d.symbol === canonical)) return;
     let alive = true;
     fetchOandaSymbolPricing({ data: { symbols: [symbol] } })
       .then((res) => {
@@ -544,10 +548,12 @@ export function SuperchartWorkspace() {
 
     const info = getSuperchartSymbolInfo(symbol);
     const canonical = normalizeCanonicalSymbol(symbol);
-    const usesOanda = providerConfig.preferredProvider === "oanda" || (!info.providers.binance && providerConfig.preferredProvider === "auto");
-    if (usesOanda && discoveredOanda.length > 0 && !discoveredOanda.some((d) => d.symbol === canonical)) {
-      setStreamStatus("error");
-      setStreamError(`Instrument ${canonical} is not available on connected OANDA account.`);
+    const isDxy = canonical === "DXY" || canonical === "TVCDXY";
+    const usesBinance = providerConfig.preferredProvider !== "oanda" && Boolean(info.providers.binance);
+    const hasOandaMapping = Boolean(info.providers.oanda) || discoveredOanda.some((d) => d.symbol === canonical);
+
+    if (!isDxy && !usesBinance && !hasOandaMapping && providerConfig.preferredProvider === "auto") {
+      setStreamStatus("disconnected");
       return;
     }
 
@@ -562,6 +568,27 @@ export function SuperchartWorkspace() {
       onErrorMessage: (msg) => {
         setStreamError(msg);
       },
+      ...(isDxy
+        ? {
+            pollExternalQuote: async () => {
+              const list = await fetchWatchlistQuotes({
+                data: {
+                  symbols: ["DXY"],
+                  apiKeys: {
+                    twelveDataKey: providerConfig.twelveDataKey,
+                    polygonKey: providerConfig.polygonKey,
+                    eodhdKey: providerConfig.eodhdKey,
+                  },
+                },
+              });
+              const q = list.find((x) => x.symbol === "DXY");
+              if (q && q.last !== null) {
+                return { last: q.last, timeMs: q.updatedAt ? Date.parse(q.updatedAt) : Date.now() };
+              }
+              return null;
+            },
+          }
+        : {}),
       onTickUpdate: (tick) => {
         setLiveTick(tick);
         setStreamError(null);
@@ -621,7 +648,18 @@ export function SuperchartWorkspace() {
       },
     });
     return stop;
-  }, [symbol, timeframe, replayActive, replaySelecting, providerConfig.preferredProvider, discoveredOanda, evaluateAlertsOnBar]);
+  }, [
+    symbol,
+    timeframe,
+    replayActive,
+    replaySelecting,
+    providerConfig.preferredProvider,
+    providerConfig.twelveDataKey,
+    providerConfig.polygonKey,
+    providerConfig.eodhdKey,
+    discoveredOanda,
+    evaluateAlertsOnBar,
+  ]);
 
   // Replay Auto-Playback Interval + Paper Trade Execution
   useEffect(() => {
