@@ -16,8 +16,10 @@ import {
   Trash2,
   Loader2,
   AlertCircle,
+  X,
 } from "lucide-react";
 import type { StreamConnectionStatus } from "@/lib/superchart/streaming";
+import { validateCustomTimeframeInput } from "@/lib/superchart/timeframes";
 import {
   SUPERCHART_CHART_TYPES,
   SUPERCHART_TIMEFRAMES,
@@ -68,6 +70,11 @@ interface SuperchartTopBarProps {
   streamError?: string | null;
   loadingCandles?: boolean;
   tradeable?: boolean;
+  stale?: boolean;
+  marketState?: "open" | "closed";
+  customTimeframes?: string[];
+  onAddCustomTimeframe?: (tf: string) => void;
+  onRemoveCustomTimeframe?: (tf: string) => void;
 }
 
 const PINNED_TFS: SuperchartTimeframe[] = ["1m", "5m", "15m", "30m", "1h", "4h", "1D", "1W", "1M"];
@@ -82,7 +89,7 @@ const QUICK_SWITCH_MARKETS: { symbol: string; label: string; tag: string }[] = [
   { symbol: "AUDUSD", label: "AUD/USD", tag: "OANDA FX" },
   { symbol: "USDCAD", label: "USD/CAD", tag: "OANDA FX" },
   { symbol: "NZDUSD", label: "NZD/USD", tag: "OANDA FX" },
-  { symbol: "DXY", label: "DXY", tag: "TVC / Index" },
+  { symbol: "DXY", label: "TVC:DXY · US Dollar Index", tag: "BiQuote" },
 ];
 
 export function SuperchartTopBar(props: SuperchartTopBarProps) {
@@ -93,6 +100,8 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
   const [exportMenuPos, setExportMenuPos] = useState<{ top: number; right: number } | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [customTfDraft, setCustomTfDraft] = useState("");
+  const [customTfError, setCustomTfError] = useState<string | null>(null);
 
   const activeLayout = props.layouts.find((l) => l.id === props.activeLayoutId);
   const closeAllMenus = () => {
@@ -106,13 +115,19 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
   const connBadge = (() => {
     if (props.replayActive) return { color: "#2962FF", text: "Replay" };
     if (props.streamStatus === "connected") {
-      if (props.tradeable === false) return { color: "#F59E0B", text: "Market Closed" };
+      if (props.tradeable === false || props.marketState === "closed") return { color: "#F59E0B", text: "Market Closed" };
+      if (props.stale) return { color: "#F59E0B", text: "Stale Quote" };
       return { color: "#089981", text: "Live" };
     }
     if (props.streamStatus === "connecting") return { color: "#F59E0B", text: "Connecting" };
     if (props.streamStatus === "reconnecting") return { color: "#F59E0B", text: "Reconnecting" };
     if (props.streamStatus === "error") return { color: "#F23645", text: "Feed Error" };
-    if (props.streamStatus === "rest-polling") return { color: "#F59E0B", text: "REST Snapshot" };
+    if (props.streamStatus === "rest-polling") {
+      if (props.marketState === "closed" || props.tradeable === false) {
+        return { color: "#F59E0B", text: "Market Closed" };
+      }
+      return { color: "#F59E0B", text: props.stale ? "Stale Snapshot" : "REST Snapshot" };
+    }
     return { color: "#787B86", text: "Offline" };
   })();
 
@@ -388,7 +403,10 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
       )}
 
       {tfMenuPos && (
-        <div className="tvsc-flyout" style={{ top: tfMenuPos.top, left: tfMenuPos.left, width: 220 }}>
+        <div
+          className="tvsc-flyout"
+          style={{ top: tfMenuPos.top, left: tfMenuPos.left, width: 250, maxHeight: "74vh", overflowY: "auto" }}
+        >
           {(["Seconds", "Minutes", "Hours", "Days+"] as const).map((grp) => (
             <div key={grp} style={{ marginBottom: 4 }}>
               <div style={{ fontSize: 10, color: "var(--tv-text-muted)", padding: "3px 8px", textTransform: "uppercase" }}>
@@ -411,6 +429,93 @@ export function SuperchartTopBar(props: SuperchartTopBarProps) {
               ))}
             </div>
           ))}
+
+          {/* Custom Timeframe Engine */}
+          <div style={{ borderTop: "1px solid var(--tv-border)", marginTop: 6, paddingTop: 6 }}>
+            <div style={{ fontSize: 10, color: "var(--tv-text-muted)", padding: "3px 8px", textTransform: "uppercase" }}>
+              Custom Timeframes
+            </div>
+            {(props.customTimeframes ?? []).length > 0 && (
+              <div style={{ display: "grid", gap: 2, marginBottom: 6 }}>
+                {(props.customTimeframes ?? []).map((ctf) => (
+                  <div key={ctf} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    <button
+                      type="button"
+                      className={`tvsc-btn ${props.timeframe === ctf ? "active" : ""}`}
+                      style={{ flex: 1, justifyContent: "space-between" }}
+                      onClick={() => {
+                        props.onSelectTimeframe(ctf);
+                        closeAllMenus();
+                      }}
+                    >
+                      <span>Custom {ctf}</span>
+                      <span style={{ opacity: 0.65, fontSize: 11 }}>{ctf}</span>
+                    </button>
+                    {props.onRemoveCustomTimeframe && (
+                      <button
+                        type="button"
+                        className="tvsc-btn"
+                        style={{ padding: "0 5px", color: "var(--tv-text-muted)" }}
+                        title={`Remove ${ctf}`}
+                        onClick={() => props.onRemoveCustomTimeframe?.(ctf)}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {props.onAddCustomTimeframe && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const v = validateCustomTimeframeInput(customTfDraft);
+                  if (!v.ok || !v.spec) {
+                    setCustomTfError(v.error || "Invalid custom timeframe");
+                    return;
+                  }
+                  setCustomTfError(null);
+                  setCustomTfDraft("");
+                  props.onAddCustomTimeframe?.(v.spec.id);
+                  props.onSelectTimeframe(v.spec.id);
+                  closeAllMenus();
+                }}
+                style={{ display: "grid", gap: 4, padding: "4px 6px 2px" }}
+              >
+                <div style={{ display: "flex", gap: 4 }}>
+                  <input
+                    className="tvsc-input"
+                    value={customTfDraft}
+                    onChange={(e) => {
+                      setCustomTfDraft(e.target.value);
+                      if (customTfError) setCustomTfError(null);
+                    }}
+                    placeholder="e.g. 7m, 20m, 90m, 2D"
+                    style={{ height: 28, fontSize: 12, flex: 1 }}
+                  />
+                  <button
+                    type="submit"
+                    className="tvsc-btn-primary"
+                    style={{
+                      height: 28,
+                      padding: "0 10px",
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      border: "none",
+                      background: "linear-gradient(135deg, #FF3D00 0%, #FF006E 100%)",
+                      color: "#fff",
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+                {customTfError && (
+                  <div style={{ fontSize: 10.5, color: "#F23645", lineHeight: 1.3 }}>{customTfError}</div>
+                )}
+              </form>
+            )}
+          </div>
         </div>
       )}
 

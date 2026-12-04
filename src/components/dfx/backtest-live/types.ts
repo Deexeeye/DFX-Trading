@@ -63,6 +63,7 @@ export interface WatchlistSymbolMeta {
   badgeColor: string;
   providers?: {
     oanda?: string;
+    biquote?: string;
     binance?: string;
     twelveData?: string;
     polygon?: string;
@@ -74,15 +75,15 @@ export interface WatchlistSymbolMeta {
 export const DEFAULT_WATCHLIST_CATALOG: WatchlistSymbolMeta[] = [
   {
     symbol: "DXY",
-    displayName: "US Dollar Index (TVC Ref)",
+    displayName: "US Dollar Index (TVC:DXY)",
     assetClass: "Index",
     decimals: 3,
     pipSize: 0.01,
     contractSize: 1000,
-    earliestNote: "TVC:DXY has no public REST API; configure Twelve Data (TWELVE_DATA_API_KEY), EODHD (EODHD_API_KEY), Polygon (POLYGON_API_KEY), or CSV.",
+    earliestNote: "Free live & historical DXY via BiQuote (1D from 2025-04-28; intraday depth by timeframe)",
     badgeCode: "DXY",
     badgeColor: "#16a34a",
-    providers: { twelveData: "DXY", eodhd: "DXY.INDX", polygon: "I:DXY" },
+    providers: { biquote: "DXY", twelveData: "DXY", eodhd: "DXY.INDX", polygon: "I:DXY" },
   },
   {
     symbol: "EURUSD",
@@ -427,6 +428,9 @@ export interface WatchlistQuote {
   spread?: number | null;
   spreadPips?: number | null;
   tradeable?: boolean;
+  marketState?: "open" | "closed";
+  stale?: boolean;
+  quoteAgeSeconds?: number;
   change: number | null;
   changePct: number | null;
   source: string;
@@ -456,7 +460,7 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   timezone: "UTC+3",
 };
 
-export type DataProviderId = "auto" | "oanda" | "binance" | "twelvedata" | "polygon" | "alphavantage" | "eodhd" | "csv";
+export type DataProviderId = "auto" | "oanda" | "biquote" | "binance" | "twelvedata" | "polygon" | "alphavantage" | "eodhd" | "csv";
 
 export interface ProviderConfig {
   preferredProvider: DataProviderId;

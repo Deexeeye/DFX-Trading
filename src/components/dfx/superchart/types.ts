@@ -1,11 +1,19 @@
-export type SuperchartTimeframe =
+import {
+  STANDARD_TIMEFRAMES,
+  getTimeframeSeconds,
+  type TimeframeSpec,
+} from "@/lib/superchart/timeframes";
+
+export type StandardSuperchartTimeframe =
   | "1s"
   | "5s"
   | "15s"
   | "30s"
   | "1m"
+  | "2m"
   | "3m"
   | "5m"
+  | "10m"
   | "15m"
   | "30m"
   | "45m"
@@ -13,38 +21,19 @@ export type SuperchartTimeframe =
   | "2h"
   | "3h"
   | "4h"
+  | "6h"
+  | "8h"
+  | "12h"
   | "1D"
   | "1W"
   | "1M";
 
-export const SUPERCHART_TIMEFRAMES: {
-  id: SuperchartTimeframe;
-  label: string;
-  shortLabel: string;
-  seconds: number;
-  group: "Seconds" | "Minutes" | "Hours" | "Days+";
-}[] = [
-  { id: "1s", label: "1 second", shortLabel: "1s", seconds: 1, group: "Seconds" },
-  { id: "5s", label: "5 seconds", shortLabel: "5s", seconds: 5, group: "Seconds" },
-  { id: "15s", label: "15 seconds", shortLabel: "15s", seconds: 15, group: "Seconds" },
-  { id: "30s", label: "30 seconds", shortLabel: "30s", seconds: 30, group: "Seconds" },
-  { id: "1m", label: "1 minute", shortLabel: "1m", seconds: 60, group: "Minutes" },
-  { id: "3m", label: "3 minutes", shortLabel: "3m", seconds: 180, group: "Minutes" },
-  { id: "5m", label: "5 minutes", shortLabel: "5m", seconds: 300, group: "Minutes" },
-  { id: "15m", label: "15 minutes", shortLabel: "15m", seconds: 900, group: "Minutes" },
-  { id: "30m", label: "30 minutes", shortLabel: "30m", seconds: 1800, group: "Minutes" },
-  { id: "45m", label: "45 minutes", shortLabel: "45m", seconds: 2700, group: "Minutes" },
-  { id: "1h", label: "1 hour", shortLabel: "1h", seconds: 3600, group: "Hours" },
-  { id: "2h", label: "2 hours", shortLabel: "2h", seconds: 7200, group: "Hours" },
-  { id: "3h", label: "3 hours", shortLabel: "3h", seconds: 10800, group: "Hours" },
-  { id: "4h", label: "4 hours", shortLabel: "4h", seconds: 14400, group: "Hours" },
-  { id: "1D", label: "1 day", shortLabel: "D", seconds: 86400, group: "Days+" },
-  { id: "1W", label: "1 week", shortLabel: "W", seconds: 604800, group: "Days+" },
-  { id: "1M", label: "1 month", shortLabel: "M", seconds: 2592000, group: "Days+" },
-];
+export type SuperchartTimeframe = StandardSuperchartTimeframe | (string & {});
+
+export const SUPERCHART_TIMEFRAMES: TimeframeSpec[] = STANDARD_TIMEFRAMES;
 
 export function tfSeconds(tf: SuperchartTimeframe): number {
-  return SUPERCHART_TIMEFRAMES.find((x) => x.id === tf)?.seconds ?? 900;
+  return getTimeframeSeconds(tf);
 }
 
 export type SuperchartChartType =
@@ -95,6 +84,7 @@ export interface SuperchartSymbolInfo {
   sessionHours: string;
   providers: {
     oanda?: string;
+    biquote?: string;
     binance?: string;
     twelveData?: string;
     polygon?: string;
@@ -386,16 +376,16 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
   },
   {
     symbol: "DXY",
-    description: "US Dollar Currency Index (TVC Reference)",
+    description: "US Dollar Index (TVC:DXY)",
     category: "Indices",
-    exchange: "TVC / INDEX",
+    exchange: "TVC / BIQUOTE",
     decimals: 3,
     pipSize: 0.01,
     contractSize: 1000,
-    earliestVerifiedDate: "Verify on load",
-    earliestNote: "TradingView TVC:DXY has no public REST API; configure Twelve Data (TWELVE_DATA_API_KEY), EODHD (EODHD_API_KEY), Polygon (POLYGON_API_KEY), or upload CSV.",
-    sessionHours: "Mon–Fri",
-    providers: { twelveData: "DXY", eodhd: "DXY.INDX", polygon: "I:DXY" },
+    earliestVerifiedDate: "2025-04-28",
+    earliestNote: "Free live & historical DXY via BiQuote (SignalR + OHLC: 1D from 2025-04-28, 4h ~39d, 1h ~7d, 15m ~2d, 5m ~24h, 1m ~5h); optional TwelveData/EODHD/CSV also supported.",
+    sessionHours: "Sun 22:00 – Fri 22:00 UTC",
+    providers: { biquote: "DXY", twelveData: "DXY", eodhd: "DXY.INDX", polygon: "I:DXY" },
   },
   {
     symbol: "NAS100",
@@ -491,7 +481,9 @@ export const SUPERCHART_CATALOG: SuperchartSymbolInfo[] = [
 ];
 
 export function normalizeCanonicalSymbol(sym: string): string {
-  return sym.trim().toUpperCase().replace(/[/_\s-]/g, "");
+  const clean = sym.trim().toUpperCase();
+  if (clean === "TVC:DXY" || clean === "TVCDXY") return "DXY";
+  return clean.replace(/[/_\s:-]/g, "");
 }
 
 export function getSuperchartSymbolInfo(sym: string): SuperchartSymbolInfo {

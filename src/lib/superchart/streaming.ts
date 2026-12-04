@@ -1,10 +1,11 @@
+import * as signalR from "@microsoft/signalr";
 import type { CandleBar, DataProviderId } from "@/components/dfx/backtest-live/types";
 import {
   getSuperchartSymbolInfo,
   normalizeCanonicalSymbol,
-  tfSeconds,
   type SuperchartTimeframe,
 } from "@/components/dfx/superchart/types";
+import { getCandleBucketStart, getTimeframeSeconds } from "./timeframes";
 
 export interface LiveQuoteTick {
   symbol: string;
@@ -15,6 +16,10 @@ export interface LiveQuoteTick {
   spreadPips: number;
   timeMs: number;
   tradeable: boolean;
+  marketState?: "open" | "closed";
+  stale?: boolean;
+  quoteAgeSeconds?: number;
+  dayDiffPercent?: number | null;
   source: string;
 }
 
@@ -59,22 +64,25 @@ export function mergeLiveTickIntoCandles(
   tick: { mid: number; timeMs: number; source?: string },
   timeframe: SuperchartTimeframe,
 ): CandleBar[] {
-  const secPerBar = Math.max(1, tfSeconds(timeframe));
+  const secPerBar = Math.max(1, getTimeframeSeconds(timeframe));
   const tickSec = Math.floor(tick.timeMs / 1000);
   if (!Number.isFinite(tickSec) || !Number.isFinite(tick.mid)) return prev;
 
   const price = tick.mid;
-  const isOandaTick = Boolean(tick.source && tick.source.startsWith("OANDA"));
+  const tracksTickVolume = Boolean(
+    tick.source && (tick.source.startsWith("OANDA") || tick.source.startsWith("BiQuote")),
+  );
+  const bucketSec = getCandleBucketStart(tickSec, timeframe);
+
   if (prev.length === 0) {
-    const startSec = Math.floor(tickSec / secPerBar) * secPerBar;
     return [
       {
-        time: startSec,
+        time: bucketSec,
         open: price,
         high: price,
         low: price,
         close: price,
-        ...(isOandaTick ? { volume: 1 } : {}),
+        ...(tracksTickVolume ? { volume: 1 } : {}),
       },
     ];
   }
@@ -85,8 +93,8 @@ export function mergeLiveTickIntoCandles(
     return prev;
   }
 
-  const hasVolume = last.volume !== undefined || isOandaTick;
-  if (tickSec < last.time + secPerBar) {
+  const hasVolume = last.volume !== undefined || tracksTickVolume;
+  if (bucketSec === last.time || tickSec < last.time + secPerBar) {
     const updatedLast: CandleBar = {
       ...last,
       high: Math.max(last.high, price),
@@ -95,21 +103,6 @@ export function mergeLiveTickIntoCandles(
       ...(hasVolume ? { volume: (last.volume ?? 0) + 1 } : {}),
     };
     return prev.slice(0, -1).concat(updatedLast);
-  }
-
-  const bucketSec =
-    timeframe === "1D" || timeframe === "1W" || timeframe === "1M"
-      ? last.time + Math.floor((tickSec - last.time) / secPerBar) * secPerBar
-      : Math.floor(tickSec / secPerBar) * secPerBar;
-
-  if (bucketSec === last.time) {
-    return prev.slice(0, -1).concat({
-      ...last,
-      high: Math.max(last.high, price),
-      low: Math.min(last.low, price),
-      close: price,
-      ...(hasVolume ? { volume: (last.volume ?? 0) + 1 } : {}),
-    });
   }
 
   const nextBar: CandleBar = {
@@ -399,9 +392,164 @@ function connectOandaBackendStream(symbol: string, handlers: StreamHandlers): ()
   };
 }
 
+function connectBiQuoteStream(
+  biquoteSymbol: string,
+  canonicalSymbol: string,
+  pipSize: number,
+  handlers: StreamHandlers,
+): () => void {
+  if (typeof window === "undefined") {
+    handlers.onStatusChange("disconnected");
+    return () => {};
+  }
+
+  let closed = false;
+  let marketClosed = false;
+  let lastTickReceivedMs = Date.now();
+  let staleTimer: ReturnType<typeof setInterval> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let attempts = 0;
+
+  const conn = new signalR.HubConnectionBuilder()
+    .withUrl("https://biquote.io/hubs/tick")
+    .withAutomaticReconnect([0, 1500, 4000, 8000, 15000])
+    .configureLogging(signalR.LogLevel.Warning)
+    .build();
+
+  // Handler bodies must not return a value (SignalR treats non-void returns as ack responses)
+  conn.on("ReceiveTick", (t: any) => {
+    if (closed || !t) return;
+    lastTickReceivedMs = Date.now();
+    const bid = Number(t.bid);
+    const ask = Number(t.ask);
+    const midRaw = Number(t.mid);
+    const mid =
+      Number.isFinite(midRaw) && midRaw > 0
+        ? midRaw
+        : Number.isFinite(bid) && Number.isFinite(ask)
+          ? (bid + ask) / 2
+          : NaN;
+    if (!Number.isFinite(mid)) return;
+
+    const effBid = Number.isFinite(bid) && bid > 0 ? bid : mid;
+    const effAsk = Number.isFinite(ask) && ask > 0 ? ask : mid;
+    const spreadRaw = Number(t.spread);
+    const spread = Number.isFinite(spreadRaw) && spreadRaw >= 0 ? spreadRaw : Math.max(0, effAsk - effBid);
+    const spreadPips = pipSize > 0 ? spread / pipSize : spread;
+    // Always parse ISO 8601 `timestamp` — never MetaTrader `time` string
+    const parsedMs = Date.parse(String(t.timestamp || ""));
+    const timeMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
+    const dayDiff = Number(t.dayDiffPercent);
+    const isStale = marketClosed || Date.now() - timeMs > 5 * 60 * 1000;
+
+    handlers.onStatusChange("connected");
+    handlers.onTickUpdate?.({
+      symbol: canonicalSymbol,
+      bid: effBid,
+      ask: effAsk,
+      mid,
+      spread,
+      spreadPips,
+      timeMs,
+      tradeable: !marketClosed,
+      marketState: marketClosed ? "closed" : "open",
+      stale: isStale,
+      quoteAgeSeconds: Math.max(0, Math.round((Date.now() - timeMs) / 1000)),
+      dayDiffPercent: Number.isFinite(dayDiff) ? dayDiff : null,
+      source: "BiQuote SignalR",
+    });
+  });
+
+  conn.on("ReceiveSubscriptionState", (states: any) => {
+    if (closed || !Array.isArray(states)) return;
+    const match = states.find(
+      (s: any) => String(s?.symbol || "").toUpperCase() === biquoteSymbol.toUpperCase(),
+    );
+    if (!match) return;
+    if (match.state === "unknown") {
+      handlers.onStatusChange("error");
+      handlers.onErrorMessage?.(`BiQuote reported '${biquoteSymbol}' as unknown.`);
+      return;
+    }
+    marketClosed = match.state === "closed";
+    handlers.onStatusChange("connected");
+  });
+
+  conn.onreconnecting(() => {
+    if (!closed) handlers.onStatusChange("reconnecting");
+  });
+
+  conn.onreconnected(() => {
+    if (closed) return;
+    attempts = 0;
+    lastTickReceivedMs = Date.now();
+    handlers.onStatusChange("connected");
+    void conn.invoke("Subscribe", [biquoteSymbol]).catch(() => {});
+  });
+
+  conn.onclose(() => {
+    if (closed) return;
+    handlers.onStatusChange("disconnected");
+    if (attempts < 6) {
+      const delayMs = Math.min(15000, 1500 * Math.pow(2, attempts));
+      attempts++;
+      retryTimer = setTimeout(() => {
+        if (!closed) void start();
+      }, delayMs);
+    }
+  });
+
+  const start = async () => {
+    if (closed) return;
+    handlers.onStatusChange("connecting");
+    try {
+      await conn.start();
+      if (closed) return;
+      attempts = 0;
+      lastTickReceivedMs = Date.now();
+      handlers.onStatusChange("connected");
+      await conn.invoke("Subscribe", [biquoteSymbol]);
+    } catch (err) {
+      if (closed) return;
+      handlers.onStatusChange("error");
+      handlers.onErrorMessage?.(
+        err instanceof Error ? `BiQuote SignalR error: ${err.message}` : "Failed to connect to BiQuote SignalR stream.",
+      );
+      if (attempts < 6) {
+        const delayMs = Math.min(15000, 1500 * Math.pow(2, attempts));
+        attempts++;
+        retryTimer = setTimeout(() => {
+          if (!closed) void start();
+        }, delayMs);
+      }
+    }
+  };
+
+  staleTimer = setInterval(() => {
+    if (closed || marketClosed) return;
+    if (conn.state === signalR.HubConnectionState.Connected && Date.now() - lastTickReceivedMs > 45000) {
+      handlers.onStatusChange("reconnecting");
+      void conn.invoke("GetLatestTick", biquoteSymbol).catch(() => {});
+    }
+  }, 10000);
+
+  void start();
+
+  return () => {
+    closed = true;
+    if (staleTimer) clearInterval(staleTimer);
+    if (retryTimer) clearTimeout(retryTimer);
+    if (conn.state === signalR.HubConnectionState.Connected) {
+      void conn.invoke("Unsubscribe", [biquoteSymbol]).catch(() => {});
+    }
+    void conn.stop().catch(() => {});
+  };
+}
+
 /**
  * Connects a live market-data WebSocket stream:
  * - Crypto pairs stream directly from Binance Spot WebSocket when available.
+ * - DXY (and BiQuote-routed symbols) stream via BiQuote SignalR (/hubs/tick), never OANDA.
  * - OANDA Forex/Metals stream securely from our backend WebSocket bridge (/ws/oanda)
  *   with automatic reconnect and SSE fallback (/api/oanda/stream) for serverless hosts.
  */
@@ -416,56 +564,14 @@ export function connectMarketStream(
   const binancePair = info.providers.binance?.toLowerCase();
   const wsTf = BINANCE_WS_TF[timeframe];
 
-  if (preferred !== "oanda" && binancePair && wsTf) {
+  if (preferred !== "oanda" && preferred !== "biquote" && binancePair && wsTf) {
     return connectBinanceStream(binancePair, wsTf, handlers);
   }
 
-  // DXY must NEVER be requested from OANDA
-  if (canonical === "DXY" || canonical === "TVCDXY") {
-    let closed = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
-    if (handlers.pollExternalQuote) {
-      const runPoll = async () => {
-        if (closed) return;
-        try {
-          const q = await handlers.pollExternalQuote?.();
-          if (closed) return;
-          if (q && Number.isFinite(q.last)) {
-            handlers.onStatusChange("rest-polling");
-            handlers.onTickUpdate?.({
-              symbol: "DXY",
-              bid: q.last,
-              ask: q.last,
-              mid: q.last,
-              spread: 0,
-              spreadPips: 0,
-              timeMs: q.timeMs ?? Date.now(),
-              tradeable: true,
-              source: "DXY REST",
-            });
-          } else {
-            handlers.onStatusChange("error");
-            handlers.onErrorMessage?.(
-              "DXY requires an authorized index API key (TWELVE_DATA_API_KEY or EODHD_API_KEY); DXY is not requested from OANDA.",
-            );
-          }
-        } catch {
-          if (!closed) handlers.onStatusChange("error");
-        }
-      };
-      handlers.onStatusChange("connecting");
-      void runPoll();
-      timer = setInterval(runPoll, 30000);
-    } else {
-      handlers.onStatusChange("error");
-      handlers.onErrorMessage?.(
-        "DXY requires an authorized index provider (Twelve Data / EODHD / Polygon); DXY is not requested from OANDA.",
-      );
-    }
-    return () => {
-      closed = true;
-      if (timer) clearInterval(timer);
-    };
+  // DXY uses BiQuote SignalR live streaming (never OANDA)
+  if (preferred === "biquote" || canonical === "DXY" || canonical === "TVCDXY" || (preferred === "auto" && Boolean(info.providers.biquote))) {
+    const bqSym = info.providers.biquote || canonical;
+    return connectBiQuoteStream(bqSym, canonical, info.pipSize, handlers);
   }
 
   return connectOandaBackendStream(symbol, handlers);

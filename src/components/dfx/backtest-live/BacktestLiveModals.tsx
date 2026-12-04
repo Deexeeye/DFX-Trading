@@ -375,8 +375,9 @@ export function DataFeedModal({
               value={draft.preferredProvider}
               onChange={(e) => setDraft({ ...draft, preferredProvider: e.target.value as DataProviderId })}
             >
-              <option value="auto">Auto (OANDA Server FX/Metals → Configured Keys → Binance Crypto)</option>
+              <option value="auto">Auto (OANDA FX/Metals → BiQuote DXY → Binance Crypto)</option>
               <option value="oanda">OANDA V20 API (Practice / Live via Server Env)</option>
+              <option value="biquote">BiQuote Free Public API (DXY Live + History)</option>
               <option value="binance">Binance Public Spot API (BTCUSD, 2017–Present, No Key Required)</option>
               <option value="twelvedata">Twelve Data (FX / XAUUSD / Indices / Crypto)</option>
               <option value="polygon">Polygon.io / Massive (45s &amp; Intraday Multi-Asset)</option>

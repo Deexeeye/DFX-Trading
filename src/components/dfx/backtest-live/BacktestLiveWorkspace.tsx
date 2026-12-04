@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { useUser } from "@/lib/data";
-import { fetchHistoricalCandles, fetchOandaSymbolPricing, fetchWatchlistQuotes } from "@/lib/market-data/server";
+import { fetchBiQuoteSymbolQuote, fetchHistoricalCandles, fetchOandaSymbolPricing, fetchWatchlistQuotes } from "@/lib/market-data/server";
 import {
   connectMarketStream,
   mergeLiveTickIntoCandles,
@@ -377,8 +377,40 @@ export function BacktestLiveWorkspace() {
     const streamTf = (timeframe === "D" ? "1D" : timeframe === "W" ? "1W" : timeframe === "M" ? "1M" : timeframe) as SuperchartTimeframe;
 
     let alive = true;
-    const isDxy = canonical === "DXY" || canonical === "TVCDXY";
-    if (!isDxy && (!meta.providers?.binance || providerConfig.preferredProvider === "oanda") && meta.providers?.oanda) {
+    const isDxy = canonical === "DXY" || canonical === "TVCDXY" || providerConfig.preferredProvider === "biquote";
+    if (isDxy && meta.providers?.biquote) {
+      fetchBiQuoteSymbolQuote({ data: { symbols: [meta.providers.biquote] } })
+        .then((res) => {
+          if (!alive || !res.ok || res.quotes.length === 0) return;
+          const q = res.quotes[0]!;
+          if (q.bid == null || q.ask == null || q.mid == null) return;
+          const bid = q.bid;
+          const ask = q.ask;
+          const mid = q.mid;
+          const spread = q.spread ?? Math.max(0, ask - bid);
+          const quoteTimeMs = q.lastQuoteAt ? Date.parse(q.lastQuoteAt) : q.timestamp ? Date.parse(q.timestamp) : Date.now();
+          setLiveTick((prev) =>
+            prev && prev.symbol === canonical
+              ? prev
+              : {
+                  symbol: canonical,
+                  bid,
+                  ask,
+                  mid,
+                  spread,
+                  spreadPips: q.spreadPips ?? 0,
+                  timeMs: Number.isFinite(quoteTimeMs) ? quoteTimeMs : Date.now(),
+                  tradeable: q.marketState === "open" && !q.stale,
+                  marketState: q.marketState,
+                  stale: q.stale,
+                  quoteAgeSeconds: q.quoteAgeSeconds,
+                  dayDiffPercent: q.dayDiffPercent,
+                  source: "BiQuote REST",
+                },
+          );
+        })
+        .catch(() => {});
+    } else if (!isDxy && (!meta.providers?.binance || providerConfig.preferredProvider === "oanda") && meta.providers?.oanda) {
       fetchOandaSymbolPricing({ data: { symbols: [symbol] } })
         .then((res) => {
           if (!alive || !res.ok || res.quotes.length === 0) return;
@@ -411,27 +443,6 @@ export function BacktestLiveWorkspace() {
         if (s === "connected") setStreamError(null);
       },
       onErrorMessage: (msg) => setStreamError(msg),
-      ...(isDxy
-        ? {
-            pollExternalQuote: async () => {
-              const list = await fetchWatchlistQuotes({
-                data: {
-                  symbols: ["DXY"],
-                  apiKeys: {
-                    twelveDataKey: providerConfig.twelveDataKey,
-                    polygonKey: providerConfig.polygonKey,
-                    eodhdKey: providerConfig.eodhdKey,
-                  },
-                },
-              });
-              const q = list.find((x) => x.symbol === "DXY");
-              if (q && q.last !== null) {
-                return { last: q.last, timeMs: q.updatedAt ? Date.parse(q.updatedAt) : Date.now() };
-              }
-              return null;
-            },
-          }
-        : {}),
       onTickUpdate: (tick) => {
         setLiveTick(tick);
         setStreamError(null);
@@ -446,8 +457,14 @@ export function BacktestLiveWorkspace() {
             spread: tick.spread,
             spreadPips: tick.spreadPips,
             tradeable: tick.tradeable,
+            ...(tick.marketState ? { marketState: tick.marketState } : {}),
+            ...(tick.stale !== undefined ? { stale: tick.stale } : {}),
+            ...(tick.quoteAgeSeconds !== undefined ? { quoteAgeSeconds: tick.quoteAgeSeconds } : {}),
             change: prev[canonical]?.change ?? null,
-            changePct: prev[canonical]?.changePct ?? null,
+            changePct:
+              tick.marketState === "closed" || tick.stale
+                ? null
+                : (tick.dayDiffPercent ?? prev[canonical]?.changePct ?? null),
             source: tick.source,
             updatedAt: new Date(tick.timeMs).toISOString(),
           },

@@ -6,6 +6,18 @@ import {
   type SuperchartTimeframe,
 } from "@/components/dfx/superchart/types";
 import {
+  aggregateCandlesToTimeframe,
+  normalizeTimeframeId,
+  selectOptimalSourceInterval,
+  type NativeIntervalOption,
+} from "@/lib/superchart/timeframes";
+import {
+  fetchBiQuoteDetailedQuotes,
+  fetchBiQuoteHistoricalCandles,
+  fetchBiQuoteWatchlistQuotes,
+  type BiQuoteTickSnapshot,
+} from "./biquote.server";
+import {
   discoverOandaInstruments,
   fetchOandaDetailedPricing,
   fetchOandaHistoricalCandles,
@@ -53,52 +65,37 @@ export interface MarketNewsArticle {
 }
 
 function normalizeTf(tf: string): SuperchartTimeframe {
-  if (tf === "D") return "1D";
-  if (tf === "W") return "1W";
-  if (tf === "M") return "1M";
-  return tf as SuperchartTimeframe;
+  return normalizeTimeframeId(tf) as SuperchartTimeframe;
 }
 
-function aggregateBars(bars: CandleBar[], stepSeconds: number): CandleBar[] {
-  const buckets = new Map<number, CandleBar>();
-  for (const bar of bars) {
-    const bt = Math.floor(bar.time / stepSeconds) * stepSeconds;
-    const prev = buckets.get(bt);
-    if (!prev) {
-      buckets.set(bt, { ...bar, time: bt });
-    } else {
-      prev.high = Math.max(prev.high, bar.high);
-      prev.low = Math.min(prev.low, bar.low);
-      prev.close = bar.close;
-      if (bar.volume !== undefined) prev.volume = (prev.volume ?? 0) + bar.volume;
-    }
-  }
-  return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
-}
+const BINANCE_NATIVE_INTERVALS: readonly NativeIntervalOption[] = [
+  { id: "1s", apiValue: "1s", seconds: 1 },
+  { id: "1m", apiValue: "1m", seconds: 60 },
+  { id: "3m", apiValue: "3m", seconds: 180 },
+  { id: "5m", apiValue: "5m", seconds: 300 },
+  { id: "15m", apiValue: "15m", seconds: 900 },
+  { id: "30m", apiValue: "30m", seconds: 1800 },
+  { id: "1h", apiValue: "1h", seconds: 3600 },
+  { id: "2h", apiValue: "2h", seconds: 7200 },
+  { id: "4h", apiValue: "4h", seconds: 14400 },
+  { id: "6h", apiValue: "6h", seconds: 21600 },
+  { id: "8h", apiValue: "8h", seconds: 28800 },
+  { id: "12h", apiValue: "12h", seconds: 43200 },
+  { id: "1D", apiValue: "1d", seconds: 86400 },
+  { id: "1W", apiValue: "1w", seconds: 604800 },
+  { id: "1M", apiValue: "1M", seconds: 2592000 },
+];
 
-const BINANCE_NATIVE: Partial<Record<SuperchartTimeframe, string>> = {
-  "1s": "1s",
-  "1m": "1m",
-  "3m": "3m",
-  "5m": "5m",
-  "15m": "15m",
-  "30m": "30m",
-  "1h": "1h",
-  "2h": "2h",
-  "4h": "4h",
-  "1D": "1d",
-  "1W": "1w",
-  "1M": "1M",
-};
-
-const POLYGON_SPANS: Record<SuperchartTimeframe, { multiplier: number; timespan: string }> = {
+const POLYGON_SPANS: Record<string, { multiplier: number; timespan: string }> = {
   "1s": { multiplier: 1, timespan: "second" },
   "5s": { multiplier: 5, timespan: "second" },
   "15s": { multiplier: 15, timespan: "second" },
   "30s": { multiplier: 30, timespan: "second" },
   "1m": { multiplier: 1, timespan: "minute" },
+  "2m": { multiplier: 2, timespan: "minute" },
   "3m": { multiplier: 3, timespan: "minute" },
   "5m": { multiplier: 5, timespan: "minute" },
+  "10m": { multiplier: 10, timespan: "minute" },
   "15m": { multiplier: 15, timespan: "minute" },
   "30m": { multiplier: 30, timespan: "minute" },
   "45m": { multiplier: 45, timespan: "minute" },
@@ -106,12 +103,15 @@ const POLYGON_SPANS: Record<SuperchartTimeframe, { multiplier: number; timespan:
   "2h": { multiplier: 2, timespan: "hour" },
   "3h": { multiplier: 3, timespan: "hour" },
   "4h": { multiplier: 4, timespan: "hour" },
+  "6h": { multiplier: 6, timespan: "hour" },
+  "8h": { multiplier: 8, timespan: "hour" },
+  "12h": { multiplier: 12, timespan: "hour" },
   "1D": { multiplier: 1, timespan: "day" },
   "1W": { multiplier: 1, timespan: "week" },
   "1M": { multiplier: 1, timespan: "month" },
 };
 
-const TWELVE_DATA_SPANS: Partial<Record<SuperchartTimeframe, string>> = {
+const TWELVE_DATA_SPANS: Record<string, string> = {
   "1m": "1min",
   "5m": "5min",
   "15m": "15min",
@@ -132,40 +132,23 @@ async function fetchBinance(
   endMs: number,
   limit: number,
 ): Promise<SuperchartCandleResponse> {
-  let native = BINANCE_NATIVE[tf];
-  let aggSec = 0;
-
-  if (tf === "5s") {
-    native = "1s";
-    aggSec = 5;
-  } else if (tf === "15s") {
-    native = "1s";
-    aggSec = 15;
-  } else if (tf === "30s") {
-    native = "1s";
-    aggSec = 30;
-  } else if (tf === "45m") {
-    native = "15m";
-    aggSec = 2700;
-  } else if (tf === "3h") {
-    native = "1h";
-    aggSec = 10800;
-  } else if ((tf as string) === "45s") {
-    native = "1s";
-    aggSec = 45;
-  }
-
-  if (!native) {
+  const resolved = selectOptimalSourceInterval(tf, BINANCE_NATIVE_INTERVALS);
+  if (!resolved.supported) {
     return {
       ok: false,
       candles: [],
       providerUsed: "Binance Public API",
       earliestAvailableDate: "2017-08-17",
-      message: `Interval ${tf} cannot be generated from Binance klines.`,
+      message: resolved.reason,
     };
   }
 
-  const rawLimit = aggSec && aggSec < 60 ? 1000 : Math.min(1000, aggSec ? limit * 3 : limit);
+  const native = resolved.source.apiValue;
+  const rawLimit = resolved.aggregated
+    ? resolved.source.seconds < 60
+      ? 1000
+      : Math.min(1000, limit * Math.max(2, resolved.multiplier))
+    : Math.min(1000, limit);
   const url = new URL("https://data-api.binance.vision/api/v3/klines");
   url.searchParams.set("symbol", pair);
   url.searchParams.set("interval", native);
@@ -195,14 +178,14 @@ async function fetchBinance(
     volume: Number(row[5]),
   }));
 
-  if (aggSec > 0) {
-    candles = aggregateBars(candles, aggSec);
+  if (resolved.aggregated) {
+    candles = aggregateCandlesToTimeframe(candles, tf);
   }
 
   return {
     ok: true,
     candles: candles.slice(-limit),
-    providerUsed: aggSec ? `Binance Public API (${native} → ${tf})` : "Binance Public API",
+    providerUsed: resolved.aggregated ? `Binance Public API (${native} → ${tf})` : "Binance Public API",
     earliestAvailableDate: "2017-08-17",
   };
 }
@@ -282,7 +265,7 @@ async function fetchTwelveData(
     .filter((b: CandleBar) => Number.isFinite(b.time) && Number.isFinite(b.close))
     .sort((a: CandleBar, b: CandleBar) => a.time - b.time);
 
-  if (aggSec > 0) candles = aggregateBars(candles, aggSec);
+  if (aggSec > 0) candles = aggregateCandlesToTimeframe(candles, tf);
 
   return {
     ok: true,
@@ -437,12 +420,26 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
       return {
         ok: false,
         candles: [],
-        providerUsed: "TVC / Index Feed Required",
+        providerUsed: "BiQuote Free (Not OANDA)",
         earliestAvailableDate: null,
-        requiresConfiguration: true,
+        requiresConfiguration: false,
         message:
-          "DXY is never fetched from OANDA. TradingView TVC:DXY has no public REST API; configure TWELVE_DATA_API_KEY (Twelve Data 'DXY'), EODHD_API_KEY ('DXY.INDX'), or upload historical CSV/JSON.",
+          "DXY is never fetched from OANDA. Switch Data Provider to Auto or BiQuote Free Public API.",
       };
+    }
+
+    // Route BiQuote explicitly selected OR Auto-routed for DXY (free public API, no key required)
+    if (preferred === "biquote" || (preferred === "auto" && Boolean(meta.providers.biquote))) {
+      const bqRes = await fetchBiQuoteHistoricalCandles({
+        symbol: meta.providers.biquote || meta.symbol,
+        timeframe: tf,
+        ...(data.startDate ? { startDate: data.startDate } : {}),
+        ...(data.endDate ? { endDate: data.endDate } : {}),
+        limit,
+      });
+      if (bqRes.ok || preferred === "biquote" || isDxy) {
+        return bqRes;
+      }
     }
 
     // Route OANDA explicitly selected OR Auto-routed for FX/Metals/OANDA instruments when configured (never DXY)
@@ -493,11 +490,12 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
       return fetchAlphaVantageFX(meta.providers.alphaVantageFX.from, meta.providers.alphaVantageFX.to, tf, avKey);
     }
     if ((preferred === "eodhd" || preferred === "auto") && eodKey && meta.providers.eodhd && (tf === "1D" || tf === "1W" || tf === "1M")) {
-      const pMap = { "1D": "d", "1W": "w", "1M": "m" } as const;
+      const pMap: Record<string, string> = { "1D": "d", "1W": "w", "1M": "m" };
+      const period = pMap[tf] ?? "d";
       const url = new URL(`https://eodhd.com/api/eod/${encodeURIComponent(meta.providers.eodhd)}`);
       url.searchParams.set("from", startDate);
       url.searchParams.set("to", endDate);
-      url.searchParams.set("period", pMap[tf]);
+      url.searchParams.set("period", period);
       url.searchParams.set("fmt", "json");
       url.searchParams.set("api_token", eodKey);
       const r = await fetch(url.toString(), { signal: AbortSignal.timeout(12000) });
@@ -692,15 +690,39 @@ export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
       );
     }
 
+    const biquoteSyms = data.symbols.filter(
+      (s) => !binanceMap.has(s) && !oandaMap.has(s) && !tdMap.has(s) && !eodMap.has(s) && Boolean(getSuperchartSymbolInfo(s).providers.biquote),
+    );
+    const biquoteMap = new Map<string, WatchlistQuote>();
+    if (biquoteSyms.length > 0) {
+      const bqQuotes = await fetchBiQuoteWatchlistQuotes(biquoteSyms).catch(() => []);
+      for (const bq of bqQuotes) {
+        biquoteMap.set(bq.symbol, bq);
+      }
+    }
+
     for (const sym of data.symbols) {
       if (binanceMap.has(sym)) results.push(binanceMap.get(sym)!);
       else if (oandaMap.has(sym)) results.push(oandaMap.get(sym)!);
       else if (tdMap.has(sym)) results.push(tdMap.get(sym)!);
       else if (eodMap.has(sym)) results.push(eodMap.get(sym)!);
+      else if (biquoteMap.has(sym)) results.push(biquoteMap.get(sym)!);
       else results.push({ symbol: sym, last: null, change: null, changePct: null, source: "Awaiting Feed" });
     }
     return results;
   });
+
+export const fetchBiQuoteSymbolQuote = createServerFn({ method: "POST" })
+  .validator((req: { symbols: string[] }) => req)
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      ok: boolean;
+      quotes: BiQuoteTickSnapshot[];
+      error?: string;
+    }> => fetchBiQuoteDetailedQuotes(data.symbols),
+  );
 
 export const fetchOandaAccountInfo = createServerFn({ method: "GET" }).handler(
   async (): Promise<OandaHealthStatus> => getOandaAccountStatus(),

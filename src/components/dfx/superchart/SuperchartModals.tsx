@@ -100,7 +100,7 @@ export function SymbolSearchModal(props: {
             <input
               autoFocus
               className="tvsc-input"
-              placeholder="Search ticker (e.g. XAUUSD, BTCUSD, EURUSD, AAPL, NAS100)..."
+              placeholder="Search ticker (e.g. TVC:DXY, XAUUSD, BTCUSD, EURUSD, AAPL)..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -201,7 +201,9 @@ export function SymbolSearchModal(props: {
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 13 }}>{item.symbol}</div>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>
+                      {item.symbol === "DXY" ? "TVC:DXY" : item.symbol}
+                    </div>
                     <div style={{ fontSize: 11, color: "var(--tv-text-muted)" }}>
                       {item.description} • From {item.earliestVerifiedDate}
                     </div>
@@ -212,18 +214,20 @@ export function SymbolSearchModal(props: {
                       style={{
                         fontSize: 10.5,
                         color:
-                          item.oandaAvailable || item.providers.binance
+                          item.oandaAvailable || item.providers.binance || item.providers.biquote
                             ? "var(--tv-bull)"
                             : "var(--tv-text-muted)",
                       }}
                     >
                       {item.oandaAvailable
                         ? "OANDA Live + History"
-                        : item.providers.binance
-                          ? "Free Live + History"
-                          : props.oandaAuthenticated && item.providers.oanda
-                            ? "Not in OANDA Account"
-                            : "API Key / CSV"}
+                        : item.providers.biquote
+                          ? "BiQuote Free + History"
+                          : item.providers.binance
+                            ? "Free Live + History"
+                            : props.oandaAuthenticated && item.providers.oanda
+                              ? "Not in OANDA Account"
+                              : "API Key / CSV"}
                     </div>
                   </div>
                 </button>
@@ -306,7 +310,7 @@ export function QuickSearchModal(props: {
                   props.onClose();
                 }}
               >
-                <span><strong>{s.symbol}</strong> — {s.description}</span>
+                <span><strong>{s.symbol === "DXY" ? "TVC:DXY" : s.symbol}</strong> — {s.description}</span>
                 <span style={{ fontSize: 11, color: "var(--tv-accent)" }}>Symbol</span>
               </button>
             ))}
@@ -848,8 +852,9 @@ export function DataSettingsModal(props: {
               value={preferred}
               onChange={(e) => setPreferred(e.target.value as DataProviderId)}
             >
-              <option value="auto">Auto (OANDA Server FX/Metals + Binance Crypto)</option>
+              <option value="auto">Auto (OANDA FX/Metals + BiQuote DXY + Binance Crypto)</option>
               <option value="oanda">OANDA V20 API (Practice / Live via Server Env)</option>
+              <option value="biquote">BiQuote Free Public API (DXY Live + History)</option>
               <option value="binance">Binance Public Spot API (Crypto 1s..1M free)</option>
               <option value="twelvedata">Twelve Data</option>
               <option value="polygon">Polygon.io</option>

@@ -5,6 +5,12 @@ import {
   type DiscoveredOandaInstrument,
   type SuperchartTimeframe,
 } from "@/components/dfx/superchart/types";
+import {
+  aggregateCandlesToTimeframe,
+  normalizeTimeframeId,
+  selectOptimalSourceInterval,
+  type NativeIntervalOption,
+} from "@/lib/superchart/timeframes";
 import type { SuperchartCandleResponse } from "./server";
 
 export type OandaEnvironment = "practice" | "live";
@@ -50,22 +56,28 @@ export interface OandaStreamHeartbeat {
 
 export type OandaStreamEvent = OandaStreamTick | OandaStreamHeartbeat;
 
-export const OANDA_NATIVE_GRANULARITIES: Partial<Record<SuperchartTimeframe | "45s", string>> = {
-  "5s": "S5",
-  "15s": "S15",
-  "30s": "S30",
-  "1m": "M1",
-  "5m": "M5",
-  "15m": "M15",
-  "30m": "M30",
-  "1h": "H1",
-  "2h": "H2",
-  "3h": "H3",
-  "4h": "H4",
-  "1D": "D",
-  "1W": "W",
-  "1M": "M",
-};
+export const OANDA_NATIVE_INTERVALS: readonly NativeIntervalOption[] = [
+  { id: "5s", apiValue: "S5", seconds: 5 },
+  { id: "15s", apiValue: "S15", seconds: 15 },
+  { id: "30s", apiValue: "S30", seconds: 30 },
+  { id: "1m", apiValue: "M1", seconds: 60 },
+  { id: "2m", apiValue: "M2", seconds: 120 },
+  { id: "4m", apiValue: "M4", seconds: 240 },
+  { id: "5m", apiValue: "M5", seconds: 300 },
+  { id: "10m", apiValue: "M10", seconds: 600 },
+  { id: "15m", apiValue: "M15", seconds: 900 },
+  { id: "30m", apiValue: "M30", seconds: 1800 },
+  { id: "1h", apiValue: "H1", seconds: 3600 },
+  { id: "2h", apiValue: "H2", seconds: 7200 },
+  { id: "3h", apiValue: "H3", seconds: 10800 },
+  { id: "4h", apiValue: "H4", seconds: 14400 },
+  { id: "6h", apiValue: "H6", seconds: 21600 },
+  { id: "8h", apiValue: "H8", seconds: 28800 },
+  { id: "12h", apiValue: "H12", seconds: 43200 },
+  { id: "1D", apiValue: "D", seconds: 86400 },
+  { id: "1W", apiValue: "W", seconds: 604800 },
+  { id: "1M", apiValue: "M", seconds: 2592000 },
+];
 
 const REQUIRED_FX_METALS = new Map<string, string>([
   ["EURUSD", "EUR_USD"],
@@ -216,47 +228,33 @@ export function resolveOandaInstrumentName(
 
 export function mapOandaGranularity(tf: string): {
   granularity: string | null;
-  aggSec: number;
+  aggregated: boolean;
+  multiplier: number;
   error?: string;
 } {
-  const norm = tf === "D" ? "1D" : tf === "W" ? "1W" : tf === "M" ? "1M" : tf;
+  const norm = normalizeTimeframeId(tf);
   if (norm === "1s") {
     return {
       granularity: null,
-      aggSec: 0,
+      aggregated: false,
+      multiplier: 1,
       error: "OANDA V20 smallest candlestick granularity is 5s (S5). Select 5s or higher.",
     };
   }
-  if (norm === "45s") return { granularity: "S15", aggSec: 45 };
-  if (norm === "3m") return { granularity: "M1", aggSec: 180 };
-  if (norm === "45m") return { granularity: "M15", aggSec: 2700 };
-
-  const native = OANDA_NATIVE_GRANULARITIES[norm as SuperchartTimeframe];
-  if (!native) {
+  const resolved = selectOptimalSourceInterval(norm, OANDA_NATIVE_INTERVALS);
+  if (!resolved.supported) {
     return {
       granularity: null,
-      aggSec: 0,
-      error: `Timeframe '${tf}' is not mapped to an OANDA V20 granularity.`,
+      aggregated: false,
+      multiplier: 1,
+      error: resolved.reason,
     };
   }
-  return { granularity: native, aggSec: 0 };
-}
-
-function aggregateOandaBars(bars: CandleBar[], stepSeconds: number): CandleBar[] {
-  const buckets = new Map<number, CandleBar>();
-  for (const bar of bars) {
-    const bt = Math.floor(bar.time / stepSeconds) * stepSeconds;
-    const prev = buckets.get(bt);
-    if (!prev) {
-      buckets.set(bt, { ...bar, time: bt });
-    } else {
-      prev.high = Math.max(prev.high, bar.high);
-      prev.low = Math.min(prev.low, bar.low);
-      prev.close = bar.close;
-      prev.volume = (prev.volume ?? 0) + (bar.volume ?? 0);
-    }
-  }
-  return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
+  return {
+    granularity: resolved.source.apiValue,
+    aggregated: resolved.aggregated,
+    multiplier: resolved.multiplier,
+  };
 }
 
 function mapHttpError(status: number, rawMessage: string, accountId: string): {
@@ -500,7 +498,7 @@ export async function fetchOandaHistoricalCandles(params: {
     };
   }
 
-  const tf = params.timeframe;
+  const tf = normalizeTimeframeId(params.timeframe);
   const gran = mapOandaGranularity(tf);
   if (!gran.granularity) {
     return {
@@ -544,7 +542,9 @@ export async function fetchOandaHistoricalCandles(params: {
   // OANDA's /candles endpoint is the authoritative check and returns HTTP 400/404 if unsupported.
 
   const requestedLimit = Math.max(100, Math.min(25000, params.limit ?? 1500));
-  const rawLimitTarget = gran.aggSec > 0 ? requestedLimit * 3 : requestedLimit;
+  const rawLimitTarget = gran.aggregated
+    ? Math.min(25000, requestedLimit * Math.max(2, gran.multiplier))
+    : requestedLimit;
   const maxPages = Math.max(1, Math.min(10, params.maxPages ?? Math.ceil(rawLimitTarget / 5000)));
 
   const parseIsoEdge = (raw: string | undefined, endOfDay: boolean): number | null => {
@@ -653,8 +653,8 @@ export async function fetchOandaHistoricalCandles(params: {
   }
 
   let candles = Array.from(collected.values()).sort((a, b) => a.time - b.time);
-  if (gran.aggSec > 0) {
-    candles = aggregateOandaBars(candles, gran.aggSec);
+  if (gran.aggregated) {
+    candles = aggregateCandlesToTimeframe(candles, tf);
   }
   if (startSec !== null) candles = candles.filter((c) => c.time >= startSec);
   if (endSec !== null) candles = candles.filter((c) => c.time <= endSec);
@@ -670,7 +670,7 @@ export async function fetchOandaHistoricalCandles(params: {
     ok: true,
     candles,
     providerUsed:
-      gran.aggSec > 0
+      gran.aggregated
         ? `OANDA ${creds.environment === "live" ? "Live" : "Practice"} (${gran.granularity} → ${tf})`
         : `OANDA ${creds.environment === "live" ? "Live" : "Practice"}`,
     earliestAvailableDate: earliestVerified,

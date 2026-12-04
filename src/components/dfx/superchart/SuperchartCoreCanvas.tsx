@@ -76,7 +76,17 @@ interface SuperchartCoreCanvasProps {
   onOpenSettings: () => void;
   onOpenGoToDate: () => void;
   onNeedEarlierHistory?: () => void;
-  lastBidAsk?: { bid?: number | null; ask?: number | null; spread?: number | null; spreadPips?: number | null; tradeable?: boolean } | null;
+  lastBidAsk?: {
+    bid?: number | null;
+    ask?: number | null;
+    mid?: number | null;
+    spread?: number | null;
+    spreadPips?: number | null;
+    tradeable?: boolean;
+    marketState?: "open" | "closed";
+    stale?: boolean;
+    lastUpdateMs?: number | null;
+  } | null;
   isLiveStreaming: boolean;
   loadingCandles?: boolean;
   chartRefOut?: React.MutableRefObject<IChartApi | null>;
@@ -1559,13 +1569,28 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
             <div style={{ fontFamily: "monospace", display: "flex", alignItems: "center", gap: 6, fontSize: 11, opacity: 0.95 }}>
               <span style={{ color: "#089981" }}>Bid {lastBidAsk.bid.toFixed(symInfo.decimals)}</span>
               <span style={{ color: "#F23645" }}>Ask {lastBidAsk.ask.toFixed(symInfo.decimals)}</span>
-              {lastBidAsk.spreadPips != null && (
+              {lastBidAsk.mid != null && (
+                <span style={{ color: "var(--tv-text)" }}>Mid {lastBidAsk.mid.toFixed(symInfo.decimals)}</span>
+              )}
+              {lastBidAsk.spreadPips != null ? (
                 <span style={{ color: "var(--tv-text-muted)" }}>
                   Spread {lastBidAsk.spreadPips.toFixed(1)}p
                 </span>
-              )}
-              {lastBidAsk.tradeable === false && (
+              ) : lastBidAsk.spread != null ? (
+                <span style={{ color: "var(--tv-text-muted)" }}>
+                  Spread {lastBidAsk.spread.toFixed(symInfo.decimals)}
+                </span>
+              ) : null}
+              {(lastBidAsk.tradeable === false || lastBidAsk.marketState === "closed") && (
                 <span style={{ color: "#F59E0B", fontWeight: 600 }}>Market Closed</span>
+              )}
+              {lastBidAsk.stale && (
+                <span style={{ color: "#F59E0B", fontWeight: 600 }}>Stale</span>
+              )}
+              {lastBidAsk.lastUpdateMs != null && (
+                <span style={{ color: "var(--tv-text-muted)" }}>
+                  {new Date(lastBidAsk.lastUpdateMs).toISOString().slice(11, 19)} UTC
+                </span>
               )}
             </div>
           )}

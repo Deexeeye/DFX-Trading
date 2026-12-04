@@ -5,6 +5,7 @@ import { AlertCircle } from "lucide-react";
 import { useUser } from "@/lib/data";
 import { loadCachedCandles, saveCandlesToYearlyCache } from "@/lib/market-data/cache";
 import {
+  fetchBiQuoteSymbolQuote,
   fetchHistoricalCandles,
   fetchMarketNews,
   fetchOandaAccountInfo,
@@ -13,6 +14,7 @@ import {
   fetchWatchlistQuotes,
   type MarketNewsArticle,
 } from "@/lib/market-data/server";
+import { loadCustomTimeframes, saveCustomTimeframes } from "@/lib/superchart/timeframes";
 import type { CandleBar, ProviderConfig, ReplaySpeed, Timeframe, VirtualTrade, WatchlistQuote } from "@/components/dfx/backtest-live/types";
 import {
   calculatePositionSizing,
@@ -109,6 +111,7 @@ export function SuperchartWorkspace() {
   const [activeLayoutId, setActiveLayoutId] = useState("default-layout");
   const [symbol, setSymbol] = useState("BTCUSD");
   const [timeframe, setTimeframe] = useState<SuperchartTimeframe>("15m");
+  const [customTimeframes, setCustomTimeframes] = useState<string[]>(() => loadCustomTimeframes(userId));
   const [chartType, setChartType] = useState<SuperchartChartType>("candlestick");
   const [indicators, setIndicators] = useState<SuperchartIndicatorInstance[]>([]);
   const [prefs, setPrefs] = useState<SuperchartPreferences>(DEFAULT_SUPERCHART_PREFS);
@@ -480,15 +483,103 @@ export function SuperchartWorkspace() {
     [alerts, symbol, symInfo.decimals, userId],
   );
 
-  // Fetch initial OANDA Bid/Ask/Spread snapshot for active symbol immediately (never request DXY from OANDA)
+  useEffect(() => {
+    setCustomTimeframes(loadCustomTimeframes(userId));
+  }, [userId]);
+
+  const handleAddCustomTimeframe = useCallback(
+    (tf: string) => {
+      setCustomTimeframes((prev) => {
+        if (prev.includes(tf)) return prev;
+        const next = [...prev, tf];
+        saveCustomTimeframes(next, userId);
+        return next;
+      });
+    },
+    [userId],
+  );
+
+  const handleRemoveCustomTimeframe = useCallback(
+    (tf: string) => {
+      setCustomTimeframes((prev) => {
+        const next = prev.filter((x) => x !== tf);
+        saveCustomTimeframes(next, userId);
+        return next;
+      });
+    },
+    [userId],
+  );
+
+  // Fetch initial Bid/Ask/Spread snapshot for active symbol immediately (BiQuote for DXY, OANDA for FX/Metals)
   useEffect(() => {
     if (replayActive || replaySelecting) return;
     const canonical = normalizeCanonicalSymbol(symbol);
-    if (canonical === "DXY" || canonical === "TVCDXY") return;
     const info = getSuperchartSymbolInfo(symbol);
+    const isDxy = canonical === "DXY" || canonical === "TVCDXY" || providerConfig.preferredProvider === "biquote";
+    let alive = true;
+
+    if (isDxy && info.providers.biquote) {
+      fetchBiQuoteSymbolQuote({ data: { symbols: [info.providers.biquote] } })
+        .then((res) => {
+          if (!alive || !res.ok || res.quotes.length === 0) return;
+          const q = res.quotes[0]!;
+          if (q.bid == null || q.ask == null || q.mid == null) return;
+          const bid = q.bid;
+          const ask = q.ask;
+          const mid = q.mid;
+          const spread = q.spread ?? Math.max(0, ask - bid);
+          const quoteTimeMs = q.lastQuoteAt ? Date.parse(q.lastQuoteAt) : q.timestamp ? Date.parse(q.timestamp) : Date.now();
+          setLiveTick((prev) =>
+            prev && prev.symbol === canonical
+              ? prev
+              : {
+                  symbol: canonical,
+                  bid,
+                  ask,
+                  mid,
+                  spread,
+                  spreadPips: q.spreadPips ?? 0,
+                  timeMs: Number.isFinite(quoteTimeMs) ? quoteTimeMs : Date.now(),
+                  tradeable: q.marketState === "open" && !q.stale,
+                  marketState: q.marketState,
+                  stale: q.stale,
+                  quoteAgeSeconds: q.quoteAgeSeconds,
+                  dayDiffPercent: q.dayDiffPercent,
+                  source: "BiQuote REST",
+                },
+          );
+          setQuotes((prev) => ({
+            ...prev,
+            [canonical]: {
+              symbol: canonical,
+              last: mid,
+              bid,
+              ask,
+              spread,
+              spreadPips: q.spreadPips,
+              tradeable: q.marketState === "open" && !q.stale,
+              marketState: q.marketState,
+              stale: q.stale,
+              quoteAgeSeconds: q.quoteAgeSeconds,
+              change: null,
+              changePct: q.marketState === "open" && !q.stale ? (q.dayDiffPercent ?? null) : null,
+              source: q.stale ? "BiQuote Stale" : q.marketState === "open" ? "BiQuote Live" : "BiQuote Closed",
+              ...(q.lastQuoteAt ? { updatedAt: q.lastQuoteAt } : {}),
+            },
+          }));
+        })
+        .catch(() => {
+          // ignore pricing snapshot failure
+        });
+      return () => {
+        alive = false;
+      };
+    }
+
+    if (canonical === "DXY" || canonical === "TVCDXY") return;
     if (info.providers.binance && providerConfig.preferredProvider !== "oanda") return;
     if (!info.providers.oanda && !discoveredOanda.some((d) => d.symbol === canonical)) return;
-    let alive = true;
+
     fetchOandaSymbolPricing({ data: { symbols: [symbol] } })
       .then((res) => {
         if (!alive || !res.ok || res.quotes.length === 0) return;
@@ -535,7 +626,7 @@ export function SuperchartWorkspace() {
     };
   }, [symbol, replayActive, replaySelecting, providerConfig.preferredProvider]);
 
-  // Live WebSocket Streaming (Automatically disconnected during Bar Replay!)
+  // Live WebSocket / SignalR / SSE Streaming (Automatically disconnected during Bar Replay!)
   useEffect(() => {
     if (replayActive || replaySelecting) {
       setStreamStatus("disconnected");
@@ -568,27 +659,6 @@ export function SuperchartWorkspace() {
       onErrorMessage: (msg) => {
         setStreamError(msg);
       },
-      ...(isDxy
-        ? {
-            pollExternalQuote: async () => {
-              const list = await fetchWatchlistQuotes({
-                data: {
-                  symbols: ["DXY"],
-                  apiKeys: {
-                    twelveDataKey: providerConfig.twelveDataKey,
-                    polygonKey: providerConfig.polygonKey,
-                    eodhdKey: providerConfig.eodhdKey,
-                  },
-                },
-              });
-              const q = list.find((x) => x.symbol === "DXY");
-              if (q && q.last !== null) {
-                return { last: q.last, timeMs: q.updatedAt ? Date.parse(q.updatedAt) : Date.now() };
-              }
-              return null;
-            },
-          }
-        : {}),
       onTickUpdate: (tick) => {
         setLiveTick(tick);
         setStreamError(null);
@@ -610,8 +680,14 @@ export function SuperchartWorkspace() {
             spread: tick.spread,
             spreadPips: tick.spreadPips,
             tradeable: tick.tradeable,
+            ...(tick.marketState ? { marketState: tick.marketState } : {}),
+            ...(tick.stale !== undefined ? { stale: tick.stale } : {}),
+            ...(tick.quoteAgeSeconds !== undefined ? { quoteAgeSeconds: tick.quoteAgeSeconds } : {}),
             change: prev[canonical]?.change ?? null,
-            changePct: prev[canonical]?.changePct ?? null,
+            changePct:
+              tick.marketState === "closed" || tick.stale
+                ? null
+                : (tick.dayDiffPercent ?? prev[canonical]?.changePct ?? null),
             source: tick.source,
             updatedAt: new Date(tick.timeMs).toISOString(),
           },
@@ -1011,18 +1087,27 @@ export function SuperchartWorkspace() {
       return {
         bid: liveTick.bid,
         ask: liveTick.ask,
+        mid: liveTick.mid,
         spread: liveTick.spread,
         spreadPips: liveTick.spreadPips,
         tradeable: liveTick.tradeable,
+        ...(liveTick.marketState ? { marketState: liveTick.marketState } : {}),
+        ...(liveTick.stale !== undefined ? { stale: liveTick.stale } : {}),
+        lastUpdateMs: liveTick.timeMs,
       };
     }
     if (activeQuote?.bid != null && activeQuote?.ask != null) {
+      const updatedMs = activeQuote.updatedAt ? Date.parse(activeQuote.updatedAt) : NaN;
       return {
         bid: activeQuote.bid,
         ask: activeQuote.ask,
+        mid: activeQuote.last,
         spread: activeQuote.spread ?? Math.max(0, activeQuote.ask - activeQuote.bid),
         spreadPips: activeQuote.spreadPips ?? null,
         tradeable: activeQuote.tradeable ?? true,
+        ...(activeQuote.marketState ? { marketState: activeQuote.marketState } : {}),
+        ...(activeQuote.stale !== undefined ? { stale: activeQuote.stale } : {}),
+        lastUpdateMs: Number.isFinite(updatedMs) ? updatedMs : null,
       };
     }
     return null;
@@ -1131,13 +1216,20 @@ export function SuperchartWorkspace() {
         streamError={streamError}
         loadingCandles={loadingCandles}
         {...(liveTick ? { tradeable: liveTick.tradeable } : {})}
+        {...(liveTick?.stale !== undefined ? { stale: liveTick.stale } : {})}
+        {...(liveTick?.marketState ? { marketState: liveTick.marketState } : {})}
+        customTimeframes={customTimeframes}
+        onAddCustomTimeframe={handleAddCustomTimeframe}
+        onRemoveCustomTimeframe={handleRemoveCustomTimeframe}
         providerLabel={
           replayActive
             ? "Replay Mode"
             : streamStatus === "connected"
               ? liveTick?.source === "OANDA SSE"
                 ? `${providerUsed} • SSE`
-                : `${providerUsed} • WS`
+                : liveTick?.source?.startsWith("BiQuote")
+                  ? `${providerUsed} • SignalR`
+                  : `${providerUsed} • WS`
               : providerUsed
         }
       />

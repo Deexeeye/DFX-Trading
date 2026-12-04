@@ -30,6 +30,8 @@ import { Route as AuthenticatedPortfolioRouteImport } from './routes/_authentica
 import { Route as AuthenticatedStatisticsCenterRouteImport } from './routes/_authenticated/statistics-center'
 import { Route as AuthenticatedTradesRouteImport } from './routes/_authenticated/trades'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as ApiBiquoteOhlcRouteImport } from './routes/api.biquote.ohlc'
+import { Route as ApiBiquoteQuoteRouteImport } from './routes/api.biquote.quote'
 import { Route as ApiOandaCandlesRouteImport } from './routes/api.oanda.candles'
 import { Route as ApiOandaHealthRouteImport } from './routes/api.oanda.health'
 import { Route as ApiOandaInstrumentsRouteImport } from './routes/api.oanda.instruments'
@@ -144,6 +146,16 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/callback',
   getParentRoute: () => AuthRoute,
 } as any)
+const ApiBiquoteOhlcRoute = ApiBiquoteOhlcRouteImport.update({
+  id: '/api/biquote/ohlc',
+  path: '/api/biquote/ohlc',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBiquoteQuoteRoute = ApiBiquoteQuoteRouteImport.update({
+  id: '/api/biquote/quote',
+  path: '/api/biquote/quote',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOandaCandlesRoute = ApiOandaCandlesRouteImport.update({
   id: '/api/oanda/candles',
   path: '/api/oanda/candles',
@@ -191,6 +203,8 @@ export interface FileRoutesByFullPath {
   '/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/api/biquote/ohlc': typeof ApiBiquoteOhlcRoute
+  '/api/biquote/quote': typeof ApiBiquoteQuoteRoute
   '/api/oanda/candles': typeof ApiOandaCandlesRoute
   '/api/oanda/health': typeof ApiOandaHealthRoute
   '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
@@ -218,6 +232,8 @@ export interface FileRoutesByTo {
   '/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/api/biquote/ohlc': typeof ApiBiquoteOhlcRoute
+  '/api/biquote/quote': typeof ApiBiquoteQuoteRoute
   '/api/oanda/candles': typeof ApiOandaCandlesRoute
   '/api/oanda/health': typeof ApiOandaHealthRoute
   '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
@@ -247,6 +263,8 @@ export interface FileRoutesById {
   '/_authenticated/statistics-center': typeof AuthenticatedStatisticsCenterRoute
   '/_authenticated/trades': typeof AuthenticatedTradesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/api/biquote/ohlc': typeof ApiBiquoteOhlcRoute
+  '/api/biquote/quote': typeof ApiBiquoteQuoteRoute
   '/api/oanda/candles': typeof ApiOandaCandlesRoute
   '/api/oanda/health': typeof ApiOandaHealthRoute
   '/api/oanda/instruments': typeof ApiOandaInstrumentsRoute
@@ -276,6 +294,8 @@ export interface FileRouteTypes {
     | '/statistics-center'
     | '/trades'
     | '/auth/callback'
+    | '/api/biquote/ohlc'
+    | '/api/biquote/quote'
     | '/api/oanda/candles'
     | '/api/oanda/health'
     | '/api/oanda/instruments'
@@ -303,6 +323,8 @@ export interface FileRouteTypes {
     | '/statistics-center'
     | '/trades'
     | '/auth/callback'
+    | '/api/biquote/ohlc'
+    | '/api/biquote/quote'
     | '/api/oanda/candles'
     | '/api/oanda/health'
     | '/api/oanda/instruments'
@@ -331,6 +353,8 @@ export interface FileRouteTypes {
     | '/_authenticated/statistics-center'
     | '/_authenticated/trades'
     | '/auth/callback'
+    | '/api/biquote/ohlc'
+    | '/api/biquote/quote'
     | '/api/oanda/candles'
     | '/api/oanda/health'
     | '/api/oanda/instruments'
@@ -345,6 +369,8 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiBiquoteOhlcRoute: typeof ApiBiquoteOhlcRoute
+  ApiBiquoteQuoteRoute: typeof ApiBiquoteQuoteRoute
   ApiOandaCandlesRoute: typeof ApiOandaCandlesRoute
   ApiOandaHealthRoute: typeof ApiOandaHealthRoute
   ApiOandaInstrumentsRoute: typeof ApiOandaInstrumentsRoute
@@ -501,6 +527,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/api/biquote/ohlc': {
+      id: '/api/biquote/ohlc'
+      path: '/api/biquote/ohlc'
+      fullPath: '/api/biquote/ohlc'
+      preLoaderRoute: typeof ApiBiquoteOhlcRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/biquote/quote': {
+      id: '/api/biquote/quote'
+      path: '/api/biquote/quote'
+      fullPath: '/api/biquote/quote'
+      preLoaderRoute: typeof ApiBiquoteQuoteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/oanda/candles': {
       id: '/api/oanda/candles'
       path: '/api/oanda/candles'
@@ -593,6 +633,8 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiBiquoteOhlcRoute: ApiBiquoteOhlcRoute,
+  ApiBiquoteQuoteRoute: ApiBiquoteQuoteRoute,
   ApiOandaCandlesRoute: ApiOandaCandlesRoute,
   ApiOandaHealthRoute: ApiOandaHealthRoute,
   ApiOandaInstrumentsRoute: ApiOandaInstrumentsRoute,

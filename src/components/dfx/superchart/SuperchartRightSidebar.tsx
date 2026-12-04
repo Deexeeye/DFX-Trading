@@ -119,18 +119,26 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
       return {
         bid: props.liveTick.bid,
         ask: props.liveTick.ask,
+        mid: props.liveTick.mid,
         spread: props.liveTick.spread,
         spreadPips: props.liveTick.spreadPips,
         tradeable: props.liveTick.tradeable,
+        marketState: props.liveTick.marketState,
+        stale: props.liveTick.stale,
+        lastUpdateMs: props.liveTick.timeMs,
       };
     }
     if (activeQuote?.bid != null && activeQuote?.ask != null) {
       return {
         bid: activeQuote.bid,
         ask: activeQuote.ask,
+        mid: activeQuote.last,
         spread: activeQuote.spread ?? Math.max(0, activeQuote.ask - activeQuote.bid),
         spreadPips: activeQuote.spreadPips ?? null,
         tradeable: activeQuote.tradeable ?? true,
+        marketState: activeQuote.marketState,
+        stale: activeQuote.stale,
+        lastUpdateMs: activeQuote.updatedAt ?? null,
       };
     }
     return null;
@@ -448,17 +456,18 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                     const q = props.quotes[s];
                     const info = getSuperchartSymbolInfo(s);
                     const chgPct = q?.changePct ?? null;
+                    const isStaleOrClosed = Boolean(q?.stale || q?.marketState === "closed");
                     const oandaSupported = props.discoveredOanda?.some((d) => d.symbol === info.symbol) ?? false;
                     const feedBadge = info.providers.binance
                       ? "Binance"
-                      : oandaSupported
-                        ? "OANDA"
-                        : props.oandaAuthenticated && info.providers.oanda
-                          ? "Unavail"
-                          : q?.last != null
-                            ? "API"
-                            : info.symbol === "DXY"
-                              ? "Key"
+                      : info.providers.biquote
+                        ? "BiQuote"
+                        : oandaSupported
+                          ? "OANDA"
+                          : props.oandaAuthenticated && info.providers.oanda
+                            ? "Unavail"
+                            : q?.last != null
+                              ? "API"
                               : "Key";
                     return (
                       <div
@@ -473,7 +482,7 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
                           <span style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {s}
+                            {s === "DXY" ? "TVC:DXY" : s}
                           </span>
                         </div>
                         <span style={{ textAlign: "right", fontFamily: "monospace" }}>
@@ -483,21 +492,24 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                           style={{
                             textAlign: "right",
                             fontFamily: "monospace",
-                            color:
-                              chgPct != null
+                            color: isStaleOrClosed
+                              ? "var(--tv-text-muted)"
+                              : chgPct != null
                                 ? chgPct >= 0
                                   ? "var(--tv-bull)"
                                   : "var(--tv-bear)"
-                                : q?.spreadPips != null
-                                  ? "var(--tv-text-muted)"
-                                  : "var(--tv-text-muted)",
+                                : "var(--tv-text-muted)",
                           }}
                         >
-                          {chgPct != null
-                            ? `${chgPct >= 0 ? "+" : ""}${chgPct.toFixed(2)}%`
-                            : q?.spreadPips != null
-                              ? `${q.spreadPips.toFixed(1)}p`
-                              : "—"}
+                          {isStaleOrClosed
+                            ? q?.marketState === "closed"
+                              ? "Closed"
+                              : "Stale"
+                            : chgPct != null
+                              ? `${chgPct >= 0 ? "+" : ""}${chgPct.toFixed(2)}%`
+                              : q?.spreadPips != null
+                                ? `${q.spreadPips.toFixed(1)}p`
+                                : "—"}
                         </span>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: 4, alignItems: "center" }}>
                           <span
@@ -506,7 +518,7 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                               color:
                                 feedBadge === "Unavail"
                                   ? "var(--tv-bear)"
-                                  : feedBadge === "OANDA" || feedBadge === "Binance"
+                                  : feedBadge === "OANDA" || feedBadge === "Binance" || feedBadge === "BiQuote"
                                     ? "var(--tv-bull)"
                                     : "var(--tv-text-muted)",
                             }}
@@ -549,7 +561,9 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
             {props.activeTab === "details" && (
               <>
                 <div className="tvsc-card">
-                  <div style={{ fontSize: 15, fontWeight: 700 }}>{symInfo.symbol}</div>
+                  <div style={{ fontSize: 15, fontWeight: 700 }}>
+                    {symInfo.symbol === "DXY" ? "TVC:DXY" : symInfo.symbol}
+                  </div>
                   <div style={{ fontSize: 12, color: "var(--tv-text-muted)", marginBottom: 6 }}>
                     {symInfo.description}
                   </div>
@@ -581,6 +595,9 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                   <RowStat label="Loaded Bars" value={String(props.candles.length)} />
                   {activeBidAsk && (
                     <>
+                      {activeBidAsk.mid != null && (
+                        <RowStat label="Mid" value={activeBidAsk.mid.toFixed(symInfo.decimals)} />
+                      )}
                       <RowStat label="Bid" value={activeBidAsk.bid.toFixed(symInfo.decimals)} />
                       <RowStat label="Ask" value={activeBidAsk.ask.toFixed(symInfo.decimals)} />
                       <RowStat
@@ -593,8 +610,20 @@ export function SuperchartRightSidebar(props: SuperchartRightSidebarProps) {
                       />
                       <RowStat
                         label="Market State"
-                        value={activeBidAsk.tradeable ? "Tradeable (Live)" : "Closed / Non-tradeable"}
+                        value={
+                          activeBidAsk.stale
+                            ? "Stale Quote"
+                            : activeBidAsk.marketState === "closed" || !activeBidAsk.tradeable
+                              ? "Closed / Non-tradeable"
+                              : "Open (Live)"
+                        }
                       />
+                      {activeBidAsk.lastUpdateMs != null && (
+                        <RowStat
+                          label="Last Update"
+                          value={new Date(activeBidAsk.lastUpdateMs).toISOString().replace("T", " ").slice(0, 19) + " UTC"}
+                        />
+                      )}
                     </>
                   )}
                   {lastBar && (
