@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { toast } from "sonner";
 import {
   createChart,
   CandlestickSeries,
@@ -15,7 +16,7 @@ import {
   type UTCTimestamp,
   type Time,
 } from "lightweight-charts";
-import { Copy, Lock, Trash2, RotateCcw, Calendar, Settings } from "lucide-react";
+import { Check, ChevronRight, Copy, Lock, Trash2, RotateCcw, Calendar, Settings } from "lucide-react";
 import { TvIconBell, TvIconUnlock } from "./SuperchartIcons";
 import type { CandleBar, VirtualTrade } from "@/components/dfx/backtest-live/types";
 import type {
@@ -26,9 +27,10 @@ import type {
   SuperchartDrawingTool,
   SuperchartIndicatorInstance,
   SuperchartPreferences,
+  SuperchartSettingsTemplate,
   SuperchartTimeframe,
 } from "./types";
-import { getSuperchartSymbolInfo, tfSeconds } from "./types";
+import { getSuperchartSymbolInfo, resolveEffectiveDecimals, tfSeconds } from "./types";
 import { transformCandlesByType } from "@/lib/superchart/chart-transforms";
 import { getNextCandleCloseSec, getSessionAlignmentForSymbol } from "@/lib/superchart/timeframes";
 import {
@@ -74,9 +76,18 @@ interface SuperchartCoreCanvasProps {
   resetViewTrigger: number;
   onCrosshairReadout: (info: SuperchartCrosshairReadout) => void;
   onAddAlertAtPrice: (price: number) => void;
+  onQuickOrder?: (direction: "BUY" | "SELL", orderType: "MARKET" | "LIMIT", price: number, labelNote?: string) => void;
+  onOpenOrderModal?: (price: number) => void;
+  onToggleLockVerticalCursor?: (timeSec: number | null) => void;
+  onOpenTableView?: () => void;
+  onOpenObjectTree?: () => void;
+  chartTemplates?: SuperchartSettingsTemplate[];
+  onSaveChartTemplate?: (name: string) => void;
+  onApplyChartTemplate?: (prefsPatch: Partial<SuperchartPreferences>) => void;
   onOpenSettings: () => void;
   onOpenGoToDate: () => void;
   onNeedEarlierHistory?: () => void;
+  activeQuoteChangePct?: number | null;
   lastBidAsk?: {
     bid?: number | null;
     ask?: number | null;
@@ -145,9 +156,18 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     resetViewTrigger,
     onCrosshairReadout,
     onAddAlertAtPrice,
+    onQuickOrder,
+    onOpenOrderModal,
+    onToggleLockVerticalCursor,
+    onOpenTableView,
+    onOpenObjectTree,
+    chartTemplates,
+    onSaveChartTemplate,
+    onApplyChartTemplate,
     onOpenSettings,
     onOpenGoToDate,
     onNeedEarlierHistory,
+    activeQuoteChangePct,
     lastBidAsk,
     isLiveStreaming,
     loadingCandles,
@@ -189,7 +209,13 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     x: number;
     y: number;
     price: number | null;
+    time: number | null;
   } | null>(null);
+  const [tplSubOpen, setTplSubOpen] = useState(false);
+  const [tplSaveName, setTplSaveName] = useState("");
+  const [showTplSaveInput, setShowTplSaveInput] = useState(false);
+  const copiedPriceRef = useRef<number | null>(null);
+  const copiedDrawingRef = useRef<SuperchartDrawing | null>(null);
 
   const dragRef = useRef<{
     id: string;
@@ -200,6 +226,10 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
   } | null>(null);
 
   const symInfo = useMemo(() => getSuperchartSymbolInfo(symbol), [symbol]);
+  const effectiveDecimals = useMemo(
+    () => resolveEffectiveDecimals(symInfo.decimals, prefs.precision),
+    [symInfo.decimals, prefs.precision],
+  );
   const secPerBar = useMemo(() => tfSeconds(timeframe), [timeframe]);
   const displayCandles = useMemo(() => transformCandlesByType(candles, chartType), [candles, chartType]);
 
@@ -427,6 +457,22 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     }
 
     if (hideAllDrawings) return;
+
+    // 3b. Locked Vertical Cursor Line by Time
+    if (prefs.lockVerticalCursorByTime && prefs.lockedCursorTimeSec != null) {
+      const lx = timeToX(prefs.lockedCursorTimeSec);
+      if (lx !== null && lx >= 0 && lx <= w - 70) {
+        ctx.save();
+        ctx.strokeStyle = "#2962FF";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, h - 28);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
 
     // 4. All Drawings + Draft
     const list = draftRef.current
@@ -804,16 +850,18 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
   }, [
     hideAllDrawings,
     isDark,
+    prefs.lockVerticalCursorByTime,
+    prefs.lockedCursorTimeSec,
     prefs.showSessionSeparators,
     priceToY,
     replaySelectingCandle,
     secPerBar,
-    symInfo.decimals,
+    effectiveDecimals,
     symInfo.pipSize,
     timeToX,
   ]);
 
-  // Initialize Chart API instance cleanly
+  // Initialize Chart API instance cleanly (re-created only on mount)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -831,7 +879,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
         horzLines: { visible: prefs.showGrid, color: isDark ? "rgba(42,46,57,0.55)" : "rgba(42,46,57,0.08)" },
       },
       crosshair: {
-        mode: 0,
+        mode: prefs.lockVerticalCursorByTime ? 1 : 0,
         vertLine: { labelBackgroundColor: "#2962FF", style: 2, color: isDark ? "#787B86" : "#9598A1" },
         horzLine: { labelBackgroundColor: "#2962FF", style: 2, color: isDark ? "#787B86" : "#9598A1" },
       },
@@ -919,18 +967,91 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       chartRef.current = null;
       if (chartRefOut) chartRefOut.current = null;
     };
+  }, [chartRefOut, renderOverlay, onCrosshairReadout]);
+
+  // Apply dynamic visual/scale/timezone options instantaneously without recreating chart instance
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const resolvedTz = prefs.timezone === "UTC+3" ? "Africa/Nairobi" : prefs.timezone || "UTC";
+
+    const formatUnixTime = (unixSec: number, withDate: boolean): string => {
+      try {
+        const opts: Intl.DateTimeFormatOptions = withDate
+          ? { timeZone: resolvedTz, month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
+          : { timeZone: resolvedTz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+        return new Intl.DateTimeFormat("en-GB", opts).format(new Date(unixSec * 1000));
+      } catch {
+        return new Date(unixSec * 1000).toISOString().slice(11, 16);
+      }
+    };
+
+    chart.applyOptions({
+      layout: {
+        background: { color: isDark ? prefs.bgColorDark : prefs.bgColorLight },
+        textColor: isDark ? "#D1D4DC" : "#131722",
+      },
+      grid: {
+        vertLines: { visible: prefs.showGrid, color: isDark ? "rgba(42,46,57,0.55)" : "rgba(42,46,57,0.08)" },
+        horzLines: { visible: prefs.showGrid, color: isDark ? "rgba(42,46,57,0.55)" : "rgba(42,46,57,0.08)" },
+      },
+      crosshair: {
+        mode: prefs.lockVerticalCursorByTime ? 1 : 0,
+        vertLine: { labelBackgroundColor: "#2962FF", style: 2, color: isDark ? "#787B86" : "#9598A1" },
+        horzLine: { labelBackgroundColor: "#2962FF", style: 2, color: isDark ? "#787B86" : "#9598A1" },
+      },
+      rightPriceScale: {
+        borderColor: isDark ? "#2A2E39" : "#E0E3EB",
+        autoScale: prefs.autoScale,
+        mode:
+          prefs.priceScaleMode === "logarithmic"
+            ? PriceScaleMode.Logarithmic
+            : prefs.priceScaleMode === "percentage"
+              ? PriceScaleMode.Percentage
+              : PriceScaleMode.Normal,
+      },
+      localization: {
+        timeFormatter: (time: Time) => (typeof time === "number" ? formatUnixTime(time, true) : String(time)),
+      },
+      timeScale: {
+        borderColor: isDark ? "#2A2E39" : "#E0E3EB",
+        secondsVisible: ["1s", "5s", "15s", "30s"].includes(timeframe),
+        barSpacing: prefs.barSpacing,
+        tickMarkFormatter: (time: Time, tickType: number) => {
+          if (typeof time !== "number") return "";
+          const d = new Date(time * 1000);
+          try {
+            if (tickType <= 1) {
+              return new Intl.DateTimeFormat("en-GB", {
+                timeZone: resolvedTz,
+                day: "2-digit",
+                month: "short",
+                ...(tickType === 0 ? { year: "2-digit" } : {}),
+              }).format(d);
+            }
+            return new Intl.DateTimeFormat("en-GB", {
+              timeZone: resolvedTz,
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23",
+            }).format(d);
+          } catch {
+            return d.toISOString().slice(11, 16);
+          }
+        },
+      },
+    });
   }, [
     isDark,
     prefs.autoScale,
     prefs.barSpacing,
     prefs.bgColorDark,
     prefs.bgColorLight,
+    prefs.lockVerticalCursorByTime,
     prefs.priceScaleMode,
     prefs.showGrid,
+    prefs.timezone,
     timeframe,
-    renderOverlay,
-    chartRefOut,
-    onCrosshairReadout,
   ]);
 
   // Populate Main Series (incremental O(1) update on live ticks; full rebuild only when structure changes)
@@ -944,22 +1065,44 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       timeframe,
       chartType,
       prefs.theme,
+      prefs.colorBarsBasedOnPrevClose ? "pc1" : "pc0",
+      prefs.showCandleBody ? "b1" : "b0",
+      prefs.showCandleBorders ? "br1" : "br0",
+      prefs.showCandleWick ? "w1" : "w0",
       prefs.bullColor,
       prefs.bearColor,
+      prefs.borderBullColor,
+      prefs.borderBearColor,
       prefs.wickBullColor,
       prefs.wickBearColor,
+      prefs.showPositionsOnChart ? "p1" : "p0",
       prefs.showVolume ? "v1" : "v0",
       hasVol ? "hv1" : "hv0",
-      symInfo.decimals,
+      effectiveDecimals,
       indicators.map((i) => `${i.id}:${i.visible}:${i.color}:${JSON.stringify(i.params)}`).join(","),
       compareData.map((c) => `${c.symbol}:${c.candles.length}`).join(","),
       customStudyExpr || "",
       virtualTrades.filter((t) => t.symbol === symbol).map((t) => `${t.id}:${t.status}`).join(","),
     ].join("|");
 
+    const barColorsAt = (bar: CandleBar, prevBar: CandleBar | null) => {
+      const isBull = prefs.colorBarsBasedOnPrevClose && prevBar
+        ? bar.close >= prevBar.close
+        : bar.close >= bar.open;
+      const bodyHex = isBull ? prefs.bullColor : prefs.bearColor;
+      const borderHex = isBull ? prefs.borderBullColor : prefs.borderBearColor;
+      const wickHex = isBull ? prefs.wickBullColor : prefs.wickBearColor;
+      return {
+        color: prefs.showCandleBody ? bodyHex : "transparent",
+        borderColor: prefs.showCandleBorders ? borderHex : "transparent",
+        wickColor: prefs.showCandleWick ? wickHex : "transparent",
+      };
+    };
+
     const prevMeta = seriesMetaRef.current;
     const firstTime = displayCandles[0]?.time ?? null;
     const lastBar = displayCandles[displayCandles.length - 1] ?? null;
+    const prevLastBar = displayCandles.length > 1 ? displayCandles[displayCandles.length - 2]! : null;
     const lastTime = lastBar?.time ?? null;
     const isLineLike = chartType === "line" || chartType === "area" || chartType === "baseline" || chartType === "kagi";
 
@@ -979,13 +1122,27 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     if (canIncrementalUpdate && mainSeriesRef.current && lastBar) {
       if (isLineLike) {
         mainSeriesRef.current.update({ time: lastBar.time as UTCTimestamp, value: lastBar.close });
-      } else {
+      } else if (chartType === "bar") {
+        const bc = barColorsAt(lastBar, prevLastBar);
         mainSeriesRef.current.update({
           time: lastBar.time as UTCTimestamp,
           open: lastBar.open,
           high: lastBar.high,
           low: lastBar.low,
           close: lastBar.close,
+          color: bc.color,
+        });
+      } else {
+        const bc = barColorsAt(lastBar, prevLastBar);
+        mainSeriesRef.current.update({
+          time: lastBar.time as UTCTimestamp,
+          open: lastBar.open,
+          high: lastBar.high,
+          low: lastBar.low,
+          close: lastBar.close,
+          color: chartType === "hollow" && (prefs.colorBarsBasedOnPrevClose && prevLastBar ? lastBar.close >= prevLastBar.close : lastBar.close >= lastBar.open) ? "transparent" : bc.color,
+          borderColor: bc.borderColor,
+          wickColor: bc.wickColor,
         });
       }
       const rawLast = candles[candles.length - 1];
@@ -1023,8 +1180,8 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
 
     const priceFormat = {
       type: "price" as const,
-      precision: symInfo.decimals,
-      minMove: Math.pow(10, -symInfo.decimals),
+      precision: effectiveDecimals,
+      minMove: Math.pow(10, -effectiveDecimals),
     };
 
     let mainSeries: ISeriesApi<any>;
@@ -1051,18 +1208,23 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     } else if (chartType === "hollow") {
       mainSeries = chart.addSeries(CandlestickSeries, {
         upColor: "transparent",
-        downColor: prefs.bearColor,
-        borderUpColor: prefs.bullColor,
-        borderDownColor: prefs.bearColor,
+        downColor: prefs.showCandleBody ? prefs.bearColor : "transparent",
+        borderVisible: prefs.showCandleBorders,
+        borderUpColor: prefs.borderBullColor,
+        borderDownColor: prefs.borderBearColor,
+        wickVisible: prefs.showCandleWick,
         wickUpColor: prefs.wickBullColor,
         wickDownColor: prefs.wickBearColor,
         priceFormat,
       });
     } else {
       mainSeries = chart.addSeries(CandlestickSeries, {
-        upColor: prefs.bullColor,
-        downColor: prefs.bearColor,
-        borderVisible: false,
+        upColor: prefs.showCandleBody ? prefs.bullColor : "transparent",
+        downColor: prefs.showCandleBody ? prefs.bearColor : "transparent",
+        borderVisible: prefs.showCandleBorders,
+        borderUpColor: prefs.borderBullColor,
+        borderDownColor: prefs.borderBearColor,
+        wickVisible: prefs.showCandleWick,
         wickUpColor: prefs.wickBullColor,
         wickDownColor: prefs.wickBearColor,
         priceFormat,
@@ -1075,13 +1237,31 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
         mainSeries.setData(displayCandles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
       } else {
         mainSeries.setData(
-          displayCandles.map((c) => ({
-            time: c.time as UTCTimestamp,
-            open: c.open,
-            high: c.high,
-            low: c.low,
-            close: c.close,
-          })),
+          displayCandles.map((c, idx) => {
+            const prevBar = idx > 0 ? displayCandles[idx - 1]! : null;
+            const bc = barColorsAt(c, prevBar);
+            const isBull = prefs.colorBarsBasedOnPrevClose && prevBar ? c.close >= prevBar.close : c.close >= c.open;
+            if (chartType === "bar") {
+              return {
+                time: c.time as UTCTimestamp,
+                open: c.open,
+                high: c.high,
+                low: c.low,
+                close: c.close,
+                color: bc.color,
+              };
+            }
+            return {
+              time: c.time as UTCTimestamp,
+              open: c.open,
+              high: c.high,
+              low: c.low,
+              close: c.close,
+              color: chartType === "hollow" && isBull ? "transparent" : bc.color,
+              borderColor: bc.borderColor,
+              wickColor: bc.wickColor,
+            };
+          }),
         );
       }
     }
@@ -1158,7 +1338,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     }
 
     // Virtual Paper Trades markers & SL/TP lines
-    const symTrades = virtualTrades.filter((t) => t.symbol === symbol);
+    const symTrades = prefs.showPositionsOnChart ? virtualTrades.filter((t) => t.symbol === symbol) : [];
     if (symTrades.length > 0) {
       createSeriesMarkers(
         mainSeries,
@@ -1168,7 +1348,7 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
             position: (t.direction === "BUY" ? "belowBar" : "aboveBar") as "belowBar" | "aboveBar",
             color: t.direction === "BUY" ? "#089981" : "#F23645",
             shape: (t.direction === "BUY" ? "arrowUp" : "arrowDown") as "arrowUp" | "arrowDown",
-            text: `${t.direction} @ ${t.entryPrice.toFixed(symInfo.decimals)}`,
+            text: `${t.direction} @ ${t.entryPrice.toFixed(effectiveDecimals)}`,
           }))
           .sort((a, b) => Number(a.time) - Number(b.time)),
       );
@@ -1212,16 +1392,23 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
     customStudyExpr,
     customStudyResult,
     displayCandles,
+    effectiveDecimals,
     indicatorOutputs,
     indicators,
     prefs.bearColor,
+    prefs.borderBearColor,
+    prefs.borderBullColor,
     prefs.bullColor,
+    prefs.colorBarsBasedOnPrevClose,
+    prefs.showCandleBody,
+    prefs.showCandleBorders,
+    prefs.showCandleWick,
+    prefs.showPositionsOnChart,
     prefs.showVolume,
     prefs.theme,
     prefs.wickBearColor,
     prefs.wickBullColor,
     renderOverlay,
-    symInfo.decimals,
     symbol,
     timeframe,
     virtualTrades,
@@ -1257,8 +1444,19 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
   }, [fitTrigger]);
 
   useEffect(() => {
-    if (resetViewTrigger > 0) chartRef.current?.timeScale().resetTimeScale();
-  }, [resetViewTrigger]);
+    if (resetViewTrigger > 0 && chartRef.current) {
+      chartRef.current.timeScale().resetTimeScale();
+      chartRef.current.priceScale("right").applyOptions({ autoScale: true });
+      const len = displayCandles.length;
+      if (len > 0) {
+        const visibleBars = Math.min(len, 140);
+        chartRef.current.timeScale().setVisibleLogicalRange({
+          from: Math.max(0, len - visibleBars),
+          to: len + 8,
+        });
+      }
+    }
+  }, [resetViewTrigger, displayCandles.length]);
 
   useEffect(() => {
     if (!scrollToTimeSec || !chartRef.current || displayCandles.length === 0) return;
@@ -1302,6 +1500,8 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     setContextMenu(null);
+    setTplSubOpen(false);
+    setShowTplSaveInput(false);
     if (e.button === 2) return;
     const rect = overlayRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -1517,7 +1717,87 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
 
   const selectedDrawing = drawings.find((d) => d.id === selectedDrawingId) ?? null;
   const activeCandle = hoveredCandle ?? (candles.length > 0 ? candles[candles.length - 1]! : null);
-  const upCandle = activeCandle ? activeCandle.close >= activeCandle.open : true;
+  const activeCandleIdx = useMemo(() => {
+    if (!activeCandle) return -1;
+    return candles.findIndex((c) => c.time === activeCandle.time);
+  }, [candles, activeCandle]);
+  const prevRefCandle = activeCandleIdx > 0 ? candles[activeCandleIdx - 1]! : null;
+  const upCandle = activeCandle
+    ? prefs.colorBarsBasedOnPrevClose && prevRefCandle
+      ? activeCandle.close >= prevRefCandle.close
+      : activeCandle.close >= activeCandle.open
+    : true;
+  const barRefPrice = prevRefCandle?.close ?? activeCandle?.open ?? 0;
+  const barDiff = activeCandle ? activeCandle.close - barRefPrice : 0;
+  const barDiffPct = activeCandle && barRefPrice > 0 ? (barDiff / barRefPrice) * 100 : 0;
+
+  const statusTitleText = useMemo(() => {
+    if (prefs.statusLineTitleMode === "Ticker") return symbol === "DXY" ? "TVC:DXY" : symbol;
+    if (prefs.statusLineTitleMode === "Ticker and description") {
+      return `${symbol === "DXY" ? "TVC:DXY" : symbol} · ${symInfo.description}`;
+    }
+    return symInfo.description;
+  }, [prefs.statusLineTitleMode, symbol, symInfo.description]);
+
+  const handleResetViewAction = () => {
+    if (!chartRef.current) return;
+    chartRef.current.timeScale().resetTimeScale();
+    chartRef.current.priceScale("right").applyOptions({ autoScale: true });
+    const len = displayCandles.length;
+    if (len > 0) {
+      const visibleBars = Math.min(len, 140);
+      chartRef.current.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, len - visibleBars),
+        to: len + 8,
+      });
+    }
+  };
+
+  const handlePasteAction = async (fallbackPrice: number | null) => {
+    if (copiedDrawingRef.current) {
+      onDuplicateDrawing(copiedDrawingRef.current);
+      toast.success("Pasted chart drawing.");
+      return;
+    }
+    let priceToPaste: number | null = copiedPriceRef.current;
+    if (priceToPaste === null && typeof navigator !== "undefined" && navigator.clipboard?.readText) {
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        const num = Number(clip);
+        if (Number.isFinite(num) && num > 0) priceToPaste = num;
+      } catch {
+        // clipboard read blocked by browser permissions; fall back cleanly
+      }
+    }
+    const targetPrice = priceToPaste ?? fallbackPrice;
+    if (targetPrice !== null && Number.isFinite(targetPrice)) {
+      const anchorTime = activeCandle?.time ?? Math.floor(Date.now() / 1000);
+      onAddDrawing({
+        id: crypto.randomUUID ? crypto.randomUUID() : `dr-${Date.now()}`,
+        symbol,
+        timeframe,
+        toolType: "horizontal",
+        anchors: [{ time: anchorTime, price: targetPrice }],
+        style: { color: "#2962FF", lineWidth: 1.5, lineStyle: "dashed", fillOpacity: 0.1 },
+        locked: false,
+        visible: true,
+        createdAt: new Date().toISOString(),
+      });
+      toast.success(`Pasted horizontal price line @ ${targetPrice.toFixed(effectiveDecimals)}`);
+    } else {
+      toast.info("Nothing on chart clipboard to paste.");
+    }
+  };
+
+  const hudBgStyle = prefs.statusLineBackground
+    ? {
+        background: isDark
+          ? `rgba(19, 23, 34, ${(prefs.statusLineBgOpacity / 100) * 0.85})`
+          : `rgba(255, 255, 255, ${(prefs.statusLineBgOpacity / 100) * 0.92})`,
+        padding: "4px 8px",
+        borderRadius: 6,
+      }
+    : undefined;
 
   return (
     <div
@@ -1528,9 +1808,13 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
       onContextMenu={(e) => {
         e.preventDefault();
         const rect = overlayRef.current?.getBoundingClientRect();
+        const px = rect ? e.clientX - rect.left : 0;
         const py = rect ? e.clientY - rect.top : 0;
-        const p = yToPrice(py);
-        setContextMenu({ x: e.clientX, y: e.clientY, price: p });
+        const p = yToPrice(py) ?? activeCandle?.close ?? null;
+        const t = xToTime(px);
+        setTplSubOpen(false);
+        setShowTplSaveInput(false);
+        setContextMenu({ x: e.clientX, y: e.clientY, price: p, time: t });
       }}
       style={{
         cursor: replaySelectingCandle
@@ -1540,11 +1824,66 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
             : undefined,
       }}
     >
-      {/* Top-Left OHLC & Countdown HUD */}
-      <div className="tvsc-hud">
+      {/* Top-Left TradingView Status Line & OHLC HUD */}
+      <div className="tvsc-hud" style={hudBgStyle}>
         <div className="tvsc-hud-row">
-          <strong style={{ fontSize: 14 }}>{symbol}</strong>
+          {prefs.statusLineLogo && (
+            <span
+              style={{
+                width: 18,
+                height: 18,
+                borderRadius: "50%",
+                background: "linear-gradient(135deg, #FF3D00 0%, #FF006E 100%)",
+                color: "#ffffff",
+                fontSize: 9.5,
+                fontWeight: 700,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              {symbol.slice(0, 2)}
+            </span>
+          )}
+          {prefs.statusLineTitle && (
+            <strong style={{ fontSize: 13.5 }}>{statusTitleText}</strong>
+          )}
           <span style={{ opacity: 0.7 }}>· {timeframe} · {chartType}</span>
+          {prefs.statusLineOpenMarketStatus && (
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                fontSize: 11,
+                fontWeight: 600,
+                color:
+                  lastBidAsk?.tradeable === false || lastBidAsk?.marketState === "closed"
+                    ? "#F59E0B"
+                    : lastBidAsk?.stale
+                      ? "#F59E0B"
+                      : "#089981",
+              }}
+            >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  background: "currentColor",
+                  display: "inline-block",
+                }}
+              />
+              {lastBidAsk?.tradeable === false || lastBidAsk?.marketState === "closed"
+                ? "Market Closed"
+                : lastBidAsk?.stale
+                  ? "Stale"
+                  : isLiveStreaming
+                    ? "Market Open"
+                    : "Loaded"}
+            </span>
+          )}
           {countdownText && (
             <span
               style={{
@@ -1573,25 +1912,54 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
               Loading...
             </span>
           )}
-          {activeCandle && (
+          {prefs.statusLineChartValues && activeCandle && (
             <div style={{ fontFamily: "monospace", display: "flex", gap: 7, fontSize: 11.5 }}>
-              <span>O <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.open.toFixed(symInfo.decimals)}</strong></span>
-              <span>H <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.high.toFixed(symInfo.decimals)}</strong></span>
-              <span>L <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.low.toFixed(symInfo.decimals)}</strong></span>
-              <span>C <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.close.toFixed(symInfo.decimals)}</strong></span>
-              {activeCandle.volume !== undefined && activeCandle.volume > 0 && (
-                <span style={{ color: "var(--tv-text-muted)" }}>
-                  Vol <strong>{activeCandle.volume.toLocaleString()}</strong>
-                </span>
-              )}
+              <span>O <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.open.toFixed(effectiveDecimals)}</strong></span>
+              <span>H <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.high.toFixed(effectiveDecimals)}</strong></span>
+              <span>L <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.low.toFixed(effectiveDecimals)}</strong></span>
+              <span>C <strong style={{ color: upCandle ? prefs.bullColor : prefs.bearColor }}>{activeCandle.close.toFixed(effectiveDecimals)}</strong></span>
             </div>
+          )}
+          {prefs.statusLineBarChange && activeCandle && (
+            <span
+              style={{
+                fontFamily: "monospace",
+                fontSize: 11.5,
+                fontWeight: 600,
+                color: barDiff >= 0 ? prefs.bullColor : prefs.bearColor,
+              }}
+            >
+              {barDiff >= 0 ? "+" : ""}
+              {barDiff.toFixed(effectiveDecimals)} ({barDiff >= 0 ? "+" : ""}
+              {barDiffPct.toFixed(2)}%)
+            </span>
+          )}
+          {prefs.statusLineVolume && activeCandle?.volume !== undefined && activeCandle.volume > 0 && (
+            <span style={{ fontFamily: "monospace", fontSize: 11.5, color: "var(--tv-text-muted)" }}>
+              Vol <strong>{activeCandle.volume.toLocaleString()}</strong>
+            </span>
+          )}
+          {prefs.statusLineLastDayChange && activeQuoteChangePct != null && (
+            <span
+              style={{
+                fontFamily: "monospace",
+                fontSize: 11,
+                padding: "1px 5px",
+                borderRadius: 4,
+                background: activeQuoteChangePct >= 0 ? "rgba(8,153,129,0.14)" : "rgba(242,54,69,0.14)",
+                color: activeQuoteChangePct >= 0 ? "#089981" : "#F23645",
+              }}
+            >
+              24h {activeQuoteChangePct >= 0 ? "+" : ""}
+              {activeQuoteChangePct.toFixed(2)}%
+            </span>
           )}
           {lastBidAsk?.bid != null && lastBidAsk?.ask != null && (
             <div style={{ fontFamily: "monospace", display: "flex", alignItems: "center", gap: 6, fontSize: 11, opacity: 0.95 }}>
-              <span style={{ color: "#089981" }}>Bid {lastBidAsk.bid.toFixed(symInfo.decimals)}</span>
-              <span style={{ color: "#F23645" }}>Ask {lastBidAsk.ask.toFixed(symInfo.decimals)}</span>
+              <span style={{ color: "#089981" }}>Bid {lastBidAsk.bid.toFixed(effectiveDecimals)}</span>
+              <span style={{ color: "#F23645" }}>Ask {lastBidAsk.ask.toFixed(effectiveDecimals)}</span>
               {lastBidAsk.mid != null && (
-                <span style={{ color: "var(--tv-text)" }}>Mid {lastBidAsk.mid.toFixed(symInfo.decimals)}</span>
+                <span style={{ color: "var(--tv-text)" }}>Mid {lastBidAsk.mid.toFixed(effectiveDecimals)}</span>
               )}
               {lastBidAsk.spreadPips != null ? (
                 <span style={{ color: "var(--tv-text-muted)" }}>
@@ -1599,15 +1967,9 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
                 </span>
               ) : lastBidAsk.spread != null ? (
                 <span style={{ color: "var(--tv-text-muted)" }}>
-                  Spread {lastBidAsk.spread.toFixed(symInfo.decimals)}
+                  Spread {lastBidAsk.spread.toFixed(effectiveDecimals)}
                 </span>
               ) : null}
-              {(lastBidAsk.tradeable === false || lastBidAsk.marketState === "closed") && (
-                <span style={{ color: "#F59E0B", fontWeight: 600 }}>Market Closed</span>
-              )}
-              {lastBidAsk.stale && (
-                <span style={{ color: "#F59E0B", fontWeight: 600 }}>Stale</span>
-              )}
               {lastBidAsk.lastUpdateMs != null && (
                 <span style={{ color: "var(--tv-text-muted)" }}>
                   {new Date(lastBidAsk.lastUpdateMs).toISOString().slice(11, 19)} UTC
@@ -1623,6 +1985,50 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
                 {io.name}: <strong>{io.latestReadout}</strong>
               </span>
             ))}
+          </div>
+        )}
+        {/* Interactive On-Chart Buy / Sell Buttons (Status Line -> Buy/sell buttons) */}
+        {prefs.statusLineBuySell && (
+          <div>
+            {(() => {
+              const sellPrice = lastBidAsk?.bid ?? activeCandle?.close ?? 0;
+              const buyPrice = lastBidAsk?.ask ?? activeCandle?.close ?? 0;
+              const spreadDisplay =
+                lastBidAsk?.spreadPips != null
+                  ? lastBidAsk.spreadPips.toFixed(1)
+                  : lastBidAsk?.spread != null
+                    ? lastBidAsk.spread.toFixed(effectiveDecimals)
+                    : "0.0";
+              return (
+                <div className="tvsc-chart-buysell">
+                  <button
+                    type="button"
+                    className="tvsc-bs-btn tvsc-bs-sell"
+                    onClick={() => onQuickOrder?.("SELL", "MARKET", sellPrice, "On-chart SELL")}
+                    title={`Sell ${symbol} @ ${sellPrice.toFixed(effectiveDecimals)}`}
+                  >
+                    <span style={{ fontSize: 11, fontWeight: 700, fontFamily: "monospace" }}>
+                      {sellPrice.toFixed(effectiveDecimals)}
+                    </span>
+                    <span style={{ fontSize: 9.5, opacity: 0.9 }}>SELL</span>
+                  </button>
+                  <div className="tvsc-bs-spread" title="Current Spread">
+                    {spreadDisplay}
+                  </div>
+                  <button
+                    type="button"
+                    className="tvsc-bs-btn tvsc-bs-buy"
+                    onClick={() => onQuickOrder?.("BUY", "MARKET", buyPrice, "On-chart BUY")}
+                    title={`Buy ${symbol} @ ${buyPrice.toFixed(effectiveDecimals)}`}
+                  >
+                    <span style={{ fontSize: 11, fontWeight: 700, fontFamily: "monospace" }}>
+                      {buyPrice.toFixed(effectiveDecimals)}
+                    </span>
+                    <span style={{ fontSize: 9.5, opacity: 0.9 }}>BUY</span>
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>
@@ -1826,81 +2232,343 @@ export function SuperchartCoreCanvas(props: SuperchartCoreCanvasProps) {
         </div>
       )}
 
-      {/* Right-Click Context Menu (Section 6) */}
-      {contextMenu && (
-        <>
-          <div onClick={() => setContextMenu(null)} style={{ position: "fixed", inset: 0, zIndex: 9999 }} />
-          <div
-            className="tvsc-context-menu"
-            style={{
-              left: Math.min(window.innerWidth - 215, contextMenu.x),
-              top: Math.min(window.innerHeight - 220, contextMenu.y),
-            }}
-          >
-            {contextMenu.price !== null && (
+      {/* TradingView-Style Floating Chart Context Menu */}
+      {contextMenu && (() => {
+        const menuLeft = Math.min(Math.max(8, window.innerWidth - 324), contextMenu.x);
+        const menuTop = Math.min(Math.max(8, window.innerHeight - 445), contextMenu.y);
+        const subLeft = menuLeft + 314 + 210 < window.innerWidth ? menuLeft + 314 : Math.max(8, menuLeft - 214);
+        const dynPrice = contextMenu.price ?? activeCandle?.close ?? 0;
+        const priceStr = dynPrice.toFixed(effectiveDecimals);
+        const roundedPrice = Number(priceStr);
+        const symDisplay = symbol === "DXY" ? "DXY" : symbol;
+
+        const closeCtx = () => {
+          setContextMenu(null);
+          setTplSubOpen(false);
+          setShowTplSaveInput(false);
+        };
+
+        return (
+          <>
+            <div onClick={closeCtx} style={{ position: "fixed", inset: 0, zIndex: 10019 }} />
+            <div
+              className="tvsc-tv-ctx"
+              style={{ left: menuLeft, top: menuTop }}
+              role="menu"
+              aria-label="Chart context menu"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* 1. Reset chart view — Alt + R */}
               <button
                 type="button"
-                className="tvsc-btn"
-                style={{ width: "100%", justifyContent: "flex-start" }}
+                className="tvsc-tv-ctx-item"
                 onClick={() => {
-                  onAddAlertAtPrice(Number(contextMenu.price!.toFixed(symInfo.decimals)));
-                  setContextMenu(null);
+                  handleResetViewAction();
+                  closeCtx();
                 }}
               >
-                <TvIconBell size={13} />
-                <span>Add Alert at {contextMenu.price.toFixed(symInfo.decimals)}</span>
+                <span className="tvsc-tv-ctx-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                </span>
+                <span>Reset chart view</span>
+                <span className="tvsc-tv-ctx-shortcut">Alt + R</span>
               </button>
+
+              <div className="tvsc-tv-ctx-sep" />
+
+              {/* 2. Copy price */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  copiedPriceRef.current = roundedPrice;
+                  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(priceStr).catch(() => {});
+                  }
+                  toast.success(`Copied price ${priceStr}`);
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon" />
+                <span>Copy price {priceStr}</span>
+                <span className="tvsc-tv-ctx-shortcut" />
+              </button>
+
+              {/* 3. Paste — Ctrl + V */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  void handlePasteAction(roundedPrice);
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon" />
+                <span>Paste</span>
+                <span className="tvsc-tv-ctx-shortcut">Ctrl + V</span>
+              </button>
+
+              <div className="tvsc-tv-ctx-sep" />
+
+              {/* 4. Add alert on [SYMBOL] at [PRICE]... — Alt + A */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  onAddAlertAtPrice(roundedPrice);
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="13" r="6.5" />
+                    <path d="M5 4L3 6M17 4l2 2" />
+                    <path d="M11 10v3l2 1.2" />
+                    <path d="M18.5 16v5M16 18.5h5" />
+                  </svg>
+                </span>
+                <span>Add alert on {symDisplay} at {priceStr}...</span>
+                <span className="tvsc-tv-ctx-shortcut">Alt + A</span>
+              </button>
+
+              {/* 5. Sell 1 [SYMBOL] @ [PRICE] limit — Alt + Shift + S */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  onQuickOrder?.("SELL", "LIMIT", roundedPrice, `Limit SELL @ ${priceStr}`);
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 7l6 5 6-5" />
+                    <path d="M6 13l6 5 6-5" />
+                  </svg>
+                </span>
+                <span>Sell 1 {symDisplay} @ {priceStr} limit</span>
+                <span className="tvsc-tv-ctx-shortcut">Alt + Shift + S</span>
+              </button>
+
+              {/* 6. Buy 1 [SYMBOL] @ [PRICE] stop */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  onQuickOrder?.("BUY", "LIMIT", roundedPrice, `Stop BUY @ ${priceStr}`);
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 17l6-5 6 5" />
+                    <path d="M6 11l6-5 6 5" />
+                  </svg>
+                </span>
+                <span>Buy 1 {symDisplay} @ {priceStr} stop</span>
+                <span className="tvsc-tv-ctx-shortcut" />
+              </button>
+
+              {/* 7. Add order on [SYMBOL] at [PRICE]... — Shift + T */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  onOpenOrderModal?.(roundedPrice);
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="5" width="15" height="12" rx="1.5" />
+                    <path d="M6 13l3-3 2.5 2.5 3.5-4" />
+                    <path d="M19 16v5M16.5 18.5h5" />
+                  </svg>
+                </span>
+                <span>Add order on {symDisplay} at {priceStr}...</span>
+                <span className="tvsc-tv-ctx-shortcut">Shift + T</span>
+              </button>
+
+              <div className="tvsc-tv-ctx-sep" />
+
+              {/* 8. Lock vertical cursor line by time */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  const nextTime = contextMenu.time ?? activeCandle?.time ?? null;
+                  onToggleLockVerticalCursor?.(prefs.lockVerticalCursorByTime ? null : nextTime);
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon">
+                  {prefs.lockVerticalCursorByTime && <Check size={14} />}
+                </span>
+                <span>Lock vertical cursor line by time</span>
+                <span className="tvsc-tv-ctx-shortcut" />
+              </button>
+
+              <div className="tvsc-tv-ctx-sep" />
+
+              {/* 9. Table view */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  onOpenTableView?.();
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon" />
+                <span>Table view</span>
+                <span className="tvsc-tv-ctx-shortcut" />
+              </button>
+
+              {/* 10. Object tree */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  onOpenObjectTree?.();
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon" />
+                <span>Object tree</span>
+                <span className="tvsc-tv-ctx-shortcut" />
+              </button>
+
+              {/* 11. Chart template (with right-facing submenu arrow) */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onMouseEnter={() => setTplSubOpen(true)}
+                onClick={() => setTplSubOpen((v) => !v)}
+              >
+                <span className="tvsc-tv-ctx-icon" />
+                <span>Chart template</span>
+                <span className="tvsc-tv-ctx-shortcut" style={{ display: "inline-flex", alignItems: "center", color: "#131722" }}>
+                  <ChevronRight size={14} />
+                </span>
+              </button>
+
+              <div className="tvsc-tv-ctx-sep" />
+
+              {/* 12. Settings... */}
+              <button
+                type="button"
+                className="tvsc-tv-ctx-item"
+                onClick={() => {
+                  onOpenSettings();
+                  closeCtx();
+                }}
+              >
+                <span className="tvsc-tv-ctx-icon">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </span>
+                <span>Settings...</span>
+                <span className="tvsc-tv-ctx-shortcut" />
+              </button>
+            </div>
+
+            {tplSubOpen && (
+              <div
+                className="tvsc-tv-ctx-sub"
+                style={{ left: subLeft, top: Math.min(window.innerHeight - 210, menuTop + 295) }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="tvsc-tv-ctx-item"
+                  onClick={() => setShowTplSaveInput(true)}
+                >
+                  <span className="tvsc-tv-ctx-icon" />
+                  <span>Save chart template...</span>
+                  <span />
+                </button>
+                {showTplSaveInput && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = tplSaveName.trim();
+                      if (!clean) return;
+                      onSaveChartTemplate?.(clean);
+                      setTplSaveName("");
+                      closeCtx();
+                    }}
+                    style={{ padding: "4px 10px 6px", display: "flex", gap: 4 }}
+                  >
+                    <input
+                      autoFocus
+                      value={tplSaveName}
+                      onChange={(e) => setTplSaveName(e.target.value)}
+                      placeholder="Template name"
+                      style={{
+                        flex: 1,
+                        height: 26,
+                        padding: "0 6px",
+                        border: "1px solid #d1d4dc",
+                        borderRadius: 4,
+                        fontSize: 12,
+                        background: "#ffffff",
+                        color: "#131722",
+                      }}
+                    />
+                    <button type="submit" className="tvsc-settings-btn-ok" style={{ height: 26, padding: "0 8px", fontSize: 11.5 }}>
+                      Save
+                    </button>
+                  </form>
+                )}
+                <button
+                  type="button"
+                  className="tvsc-tv-ctx-item"
+                  onClick={() => {
+                    onApplyChartTemplate?.({
+                      colorBarsBasedOnPrevClose: true,
+                      showCandleBody: true,
+                      showCandleBorders: true,
+                      showCandleWick: true,
+                      bullColor: "#089981",
+                      bearColor: "#F23645",
+                      borderBullColor: "#089981",
+                      borderBearColor: "#F23645",
+                      wickBullColor: "#089981",
+                      wickBearColor: "#F23645",
+                    });
+                    closeCtx();
+                  }}
+                >
+                  <span className="tvsc-tv-ctx-icon" />
+                  <span>Apply default</span>
+                  <span />
+                </button>
+                {(chartTemplates ?? []).length > 0 && <div className="tvsc-tv-ctx-sep" />}
+                {(chartTemplates ?? []).map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    className="tvsc-tv-ctx-item"
+                    onClick={() => {
+                      onApplyChartTemplate?.(tpl.prefs);
+                      closeCtx();
+                    }}
+                  >
+                    <span className="tvsc-tv-ctx-icon" />
+                    <span>{tpl.name}</span>
+                    <span />
+                  </button>
+                ))}
+              </div>
             )}
-            <button
-              type="button"
-              className="tvsc-btn"
-              style={{ width: "100%", justifyContent: "flex-start" }}
-              onClick={() => {
-                chartRef.current?.timeScale().fitContent();
-                setContextMenu(null);
-              }}
-            >
-              <span>Fit Chart to Screen</span>
-            </button>
-            <button
-              type="button"
-              className="tvsc-btn"
-              style={{ width: "100%", justifyContent: "flex-start" }}
-              onClick={() => {
-                chartRef.current?.timeScale().resetTimeScale();
-                setContextMenu(null);
-              }}
-            >
-              <RotateCcw size={13} />
-              <span>Reset Chart View</span>
-            </button>
-            <button
-              type="button"
-              className="tvsc-btn"
-              style={{ width: "100%", justifyContent: "flex-start" }}
-              onClick={() => {
-                onOpenGoToDate();
-                setContextMenu(null);
-              }}
-            >
-              <Calendar size={13} />
-              <span>Go to Specific Date...</span>
-            </button>
-            <button
-              type="button"
-              className="tvsc-btn"
-              style={{ width: "100%", justifyContent: "flex-start" }}
-              onClick={() => {
-                onOpenSettings();
-                setContextMenu(null);
-              }}
-            >
-              <Settings size={13} />
-              <span>Chart Settings...</span>
-            </button>
-          </div>
-        </>
-      )}
+          </>
+        );
+      })()}
     </div>
   );
 }

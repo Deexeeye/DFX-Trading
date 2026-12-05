@@ -689,20 +689,63 @@ export type SuperchartBottomTab =
 
 export type SuperchartThemeMode = "dark" | "light";
 
+export type SuperchartPrecisionSetting =
+  | "default"
+  | "1"
+  | "10"
+  | "100"
+  | "1000"
+  | "10000"
+  | "100000"
+  | "1000000"
+  | "10000000";
+
+export type StatusLineTitleMode = "Name" | "Ticker" | "Ticker and description";
+
+export interface SuperchartSettingsTemplate {
+  id: string;
+  name: string;
+  prefs: SuperchartPreferences;
+  createdAt: string;
+}
+
 export interface SuperchartPreferences {
   theme: SuperchartThemeMode;
   bgColorDark: string;
   bgColorLight: string;
+  colorBarsBasedOnPrevClose: boolean;
+  showCandleBody: boolean;
+  showCandleBorders: boolean;
+  showCandleWick: boolean;
   bullColor: string;
   bearColor: string;
+  borderBullColor: string;
+  borderBearColor: string;
   wickBullColor: string;
   wickBearColor: string;
+  precision: SuperchartPrecisionSetting;
   showGrid: boolean;
   showVolume: boolean;
   showSessionSeparators: boolean;
   showCountdown: boolean;
   showBidAsk: boolean;
   showWatermark: boolean;
+  showPositionsOnChart: boolean;
+  showAlertLinesOnChart: boolean;
+  showEconomicEvents: boolean;
+  lockVerticalCursorByTime: boolean;
+  lockedCursorTimeSec: number | null;
+  statusLineLogo: boolean;
+  statusLineTitle: boolean;
+  statusLineTitleMode: StatusLineTitleMode;
+  statusLineOpenMarketStatus: boolean;
+  statusLineChartValues: boolean;
+  statusLineBarChange: boolean;
+  statusLineVolume: boolean;
+  statusLineLastDayChange: boolean;
+  statusLineBuySell: boolean;
+  statusLineBackground: boolean;
+  statusLineBgOpacity: number;
   priceScaleMode: "normal" | "logarithmic" | "percentage";
   autoScale: boolean;
   barSpacing: number;
@@ -713,21 +756,70 @@ export const DEFAULT_SUPERCHART_PREFS: SuperchartPreferences = {
   theme: "dark",
   bgColorDark: "#131722",
   bgColorLight: "#FFFFFF",
+  colorBarsBasedOnPrevClose: true,
+  showCandleBody: true,
+  showCandleBorders: true,
+  showCandleWick: true,
   bullColor: "#089981",
   bearColor: "#F23645",
+  borderBullColor: "#089981",
+  borderBearColor: "#F23645",
   wickBullColor: "#089981",
   wickBearColor: "#F23645",
+  precision: "default",
   showGrid: true,
   showVolume: true,
   showSessionSeparators: false,
   showCountdown: true,
   showBidAsk: true,
   showWatermark: true,
+  showPositionsOnChart: true,
+  showAlertLinesOnChart: true,
+  showEconomicEvents: false,
+  lockVerticalCursorByTime: false,
+  lockedCursorTimeSec: null,
+  statusLineLogo: true,
+  statusLineTitle: true,
+  statusLineTitleMode: "Name",
+  statusLineOpenMarketStatus: true,
+  statusLineChartValues: true,
+  statusLineBarChange: true,
+  statusLineVolume: true,
+  statusLineLastDayChange: true,
+  statusLineBuySell: false,
+  statusLineBackground: true,
+  statusLineBgOpacity: 60,
   priceScaleMode: "normal",
   autoScale: true,
   barSpacing: 8,
-  timezone: "UTC",
+  timezone: "Africa/Nairobi",
 };
+
+export function resolveEffectiveDecimals(
+  symbolDecimals: number,
+  precision?: SuperchartPrecisionSetting,
+): number {
+  switch (precision) {
+    case "1":
+      return 0;
+    case "10":
+      return 1;
+    case "100":
+      return 2;
+    case "1000":
+      return 3;
+    case "10000":
+      return 4;
+    case "100000":
+      return 5;
+    case "1000000":
+      return 6;
+    case "10000000":
+      return 7;
+    default:
+      return symbolDecimals;
+  }
+}
 
 export interface SuperchartAlert {
   id: string;

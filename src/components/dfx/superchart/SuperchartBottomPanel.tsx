@@ -204,15 +204,19 @@ export function SuperchartBottomPanel(props: SuperchartBottomPanelProps) {
               border: "1px solid var(--tv-border)",
               padding: "0 4px",
             }}
-            value={props.prefs.timezone}
+            value={props.prefs.timezone === "UTC+3" ? "Africa/Nairobi" : props.prefs.timezone}
             onChange={(e) => props.onUpdatePrefs({ timezone: e.target.value })}
             aria-label="Chart Timezone"
           >
-            <option value="UTC">UTC</option>
-            <option value="UTC+3">UTC+3</option>
-            <option value="America/New_York">New York</option>
-            <option value="Europe/London">London</option>
-            <option value="Asia/Tokyo">Tokyo</option>
+            <option value="Africa/Nairobi">(UTC+3) Nairobi</option>
+            <option value="UTC">(UTC) UTC</option>
+            <option value="America/New_York">(UTC-5) New York</option>
+            <option value="Europe/London">(UTC+0) London</option>
+            <option value="Europe/Berlin">(UTC+1) Berlin</option>
+            <option value="Asia/Dubai">(UTC+4) Dubai</option>
+            <option value="Asia/Singapore">(UTC+8) Singapore</option>
+            <option value="Asia/Tokyo">(UTC+9) Tokyo</option>
+            <option value="Australia/Sydney">(UTC+10) Sydney</option>
           </select>
           <div className="tvsc-sep" style={{ height: 14 }} />
           <button

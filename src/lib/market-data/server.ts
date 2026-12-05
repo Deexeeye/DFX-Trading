@@ -415,9 +415,9 @@ async function fetchAlphaVantageFX(
   };
 }
 
-export const fetchHistoricalCandles = createServerFn({ method: "POST" })
-  .validator((req: SuperchartCandleRequest) => req)
-  .handler(async ({ data }): Promise<SuperchartCandleResponse> => {
+export async function queryHistoricalCandles(
+  data: SuperchartCandleRequest,
+): Promise<SuperchartCandleResponse> {
     const meta = getSuperchartSymbolInfo(data.symbol);
     const tf = normalizeTf(data.timeframe);
     const limit = Math.max(100, Math.min(25000, data.limit ?? 1500));
@@ -588,7 +588,11 @@ export const fetchHistoricalCandles = createServerFn({ method: "POST" })
         (oandaDisabledNote ? `${oandaDisabledNote} ` : "") +
         `Connect Twelve Data, Polygon.io, Alpha Vantage, EODHD, or upload a CSV/JSON file for ${meta.symbol} (${tf}).`,
     };
-  });
+}
+
+export const fetchHistoricalCandles = createServerFn({ method: "POST" })
+  .validator((req: SuperchartCandleRequest) => req)
+  .handler(async ({ data }): Promise<SuperchartCandleResponse> => queryHistoricalCandles(data));
 
 export const fetchWatchlistQuotes = createServerFn({ method: "POST" })
   .validator(

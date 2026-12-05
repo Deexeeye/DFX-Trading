@@ -5,6 +5,8 @@ import {
   type IndicatorTemplate,
   type SuperchartAlert,
   type SuperchartDrawing,
+  type SuperchartPreferences,
+  type SuperchartSettingsTemplate,
   type SuperchartWatchlistGroup,
   type SuperchartWorkspaceLayout,
 } from "@/components/dfx/superchart/types";
@@ -397,6 +399,47 @@ export function recordRecentSymbol(symbol: string, userId?: string): string[] {
     // ignore
   }
   return next;
+}
+
+export function loadChartPrefs(userId?: string): SuperchartPreferences {
+  try {
+    const raw = localStorage.getItem(key(userId, "chart_prefs"));
+    if (raw) {
+      return { ...DEFAULT_SUPERCHART_PREFS, ...JSON.parse(raw) };
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_SUPERCHART_PREFS };
+}
+
+export function saveChartPrefs(prefs: SuperchartPreferences, userId?: string): void {
+  try {
+    localStorage.setItem(key(userId, "chart_prefs"), JSON.stringify(prefs));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadChartTemplates(userId?: string): SuperchartSettingsTemplate[] {
+  try {
+    const raw = localStorage.getItem(key(userId, "chart_templates"));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function saveChartTemplates(templates: SuperchartSettingsTemplate[], userId?: string): void {
+  try {
+    localStorage.setItem(key(userId, "chart_templates"), JSON.stringify(templates));
+  } catch {
+    // ignore
+  }
 }
 
 function isUuid(val: string): boolean {

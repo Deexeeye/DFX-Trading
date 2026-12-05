@@ -34,6 +34,8 @@ import {
   deleteLayoutById,
   deleteSingleDrawingDb,
   loadAlerts,
+  loadChartPrefs,
+  loadChartTemplates,
   loadDrawingTemplates,
   loadIndicatorTemplates,
   loadLayouts,
@@ -43,6 +45,8 @@ import {
   persistSuperchartDrawings,
   recordRecentSymbol,
   saveAlerts,
+  saveChartPrefs,
+  saveChartTemplates,
   saveDrawingTemplates,
   saveIndicatorTemplates,
   saveLayout,
@@ -87,6 +91,7 @@ import {
   type SuperchartDrawingTool,
   type SuperchartIndicatorInstance,
   type SuperchartPreferences,
+  type SuperchartSettingsTemplate,
   type SuperchartRightTab,
   type SuperchartTimeframe,
   type SuperchartWorkspaceLayout,
@@ -118,7 +123,10 @@ export function SuperchartWorkspace() {
   const [customTimeframes, setCustomTimeframes] = useState<string[]>(() => loadCustomTimeframes(userId));
   const [chartType, setChartType] = useState<SuperchartChartType>("candlestick");
   const [indicators, setIndicators] = useState<SuperchartIndicatorInstance[]>([]);
-  const [prefs, setPrefs] = useState<SuperchartPreferences>(DEFAULT_SUPERCHART_PREFS);
+  const [prefs, setPrefs] = useState<SuperchartPreferences>(() => loadChartPrefs(userId));
+  const [chartTemplates, setChartTemplates] = useState<SuperchartSettingsTemplate[]>(() =>
+    loadChartTemplates(userId),
+  );
   const [compareSymbols, setCompareSymbols] = useState<string[]>([]);
   const [compareData, setCompareData] = useState<{ symbol: string; color: string; candles: CandleBar[] }[]>([]);
 
@@ -253,12 +261,13 @@ export function SuperchartWorkspace() {
         setTimeframe(first.timeframe);
         setChartType(first.chartType);
         setIndicators(first.indicators);
-        setPrefs(first.prefs);
         setCompareSymbols(first.compareSymbols ?? []);
         if (typeof first.replayIndex === "number" && first.replayIndex > 0) {
           setReplayIndex(first.replayIndex);
         }
       }
+      setPrefs(loadChartPrefs(userId));
+      setChartTemplates(loadChartTemplates(userId));
       setDrawings(dr);
       setWatchlistGroups(wl);
       if (wl[0]) setActiveWatchlistId(wl[0].id);
@@ -843,6 +852,48 @@ export function SuperchartWorkspace() {
     persistSuperchartDrawings(nxt, userId);
   }, [redoStack, drawings, userId]);
 
+  const handleQuickOrder = useCallback(
+    (direction: "BUY" | "SELL", orderType: "MARKET" | "LIMIT", price: number, labelNote?: string) => {
+      const slDist = Math.max(symInfo.pipSize * 15, price * 0.005);
+      const stopLoss = direction === "BUY" ? price - slDist : price + slDist;
+      const takeProfit = direction === "BUY" ? price + slDist * 2 : price - slDist * 2;
+      const sizing = calculatePositionSizing({
+        symbol,
+        accountBalance,
+        riskPct: 1,
+        entryPrice: price,
+        stopLoss,
+        takeProfit,
+      });
+      const trade: VirtualTrade = {
+        id: `sc-vt-${Date.now()}`,
+        symbol,
+        timeframe: timeframe as unknown as Timeframe,
+        direction,
+        orderType,
+        status: orderType === "MARKET" ? "OPEN" : "PENDING",
+        entryPrice: price,
+        stopLoss,
+        takeProfit,
+        lotSize: sizing.lotSize,
+        riskPct: 1,
+        accountBalanceAtEntry: accountBalance,
+        riskAmount: sizing.riskAmount,
+        pnl: 0,
+        rrRatio: sizing.rrRatio,
+        openTime: visibleCandles[visibleCandles.length - 1]?.time ?? Math.floor(Date.now() / 1000),
+      };
+      const next = [trade, ...virtualTrades];
+      setVirtualTrades(next);
+      saveVirtualTrades(next, userId);
+      setBottomTab("tradingPanel");
+      toast.success(
+        `${labelNote ? `${labelNote}: ` : ""}${direction} ${sizing.lotSize} ${symbol} @ ${price.toFixed(symInfo.decimals)}`,
+      );
+    },
+    [accountBalance, symbol, symInfo.decimals, symInfo.pipSize, timeframe, userId, virtualTrades, visibleCandles],
+  );
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -859,7 +910,25 @@ export function SuperchartWorkspace() {
       }
       if (typing) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      const curPrice =
+        crosshairReadout.candle?.close ??
+        visibleCandles[visibleCandles.length - 1]?.close ??
+        0;
+
+      if (e.altKey && !e.shiftKey && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        setResetViewTrigger((x) => x + 1);
+      } else if (e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setAlertSeedPrice(curPrice > 0 ? curPrice : null);
+        setModal("alert");
+      } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (curPrice > 0) handleQuickOrder("SELL", "LIMIT", curPrice, "Limit SELL");
+      } else if (!e.altKey && !e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        setRightTab("trading");
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
         e.preventDefault();
         handleUndo();
       } else if (
@@ -882,7 +951,18 @@ export function SuperchartWorkspace() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleUndo, handleRedo, selectedDrawingId, handleDeleteDrawing, modal, replaySelecting, replayActive]);
+  }, [
+    handleUndo,
+    handleRedo,
+    handleQuickOrder,
+    selectedDrawingId,
+    handleDeleteDrawing,
+    modal,
+    replaySelecting,
+    replayActive,
+    crosshairReadout.candle,
+    visibleCandles,
+  ]);
 
   // News Loader when switching to News tab or Symbol
   const refreshNews = useCallback(async () => {
@@ -1351,6 +1431,42 @@ export function SuperchartWorkspace() {
               setAlertSeedPrice(price);
               setModal("alert");
             }}
+            onQuickOrder={handleQuickOrder}
+            onOpenOrderModal={() => setRightTab("trading")}
+            onToggleLockVerticalCursor={(timeSec) => {
+              setPrefs((p) => {
+                const next: SuperchartPreferences = {
+                  ...p,
+                  lockVerticalCursorByTime: !p.lockVerticalCursorByTime,
+                  lockedCursorTimeSec: !p.lockVerticalCursorByTime ? timeSec : null,
+                };
+                saveChartPrefs(next, userId);
+                return next;
+              });
+            }}
+            onOpenTableView={() => setBottomTab("dataExport")}
+            onOpenObjectTree={() => setRightTab("objectTree")}
+            chartTemplates={chartTemplates}
+            onSaveChartTemplate={(name) => {
+              const tpl: SuperchartSettingsTemplate = {
+                id: `ctpl-${Date.now()}`,
+                name,
+                prefs,
+                createdAt: new Date().toISOString(),
+              };
+              const next = [tpl, ...chartTemplates];
+              setChartTemplates(next);
+              saveChartTemplates(next, userId);
+              toast.success(`Saved chart template "${name}"`);
+            }}
+            onApplyChartTemplate={(patch) => {
+              setPrefs((p) => {
+                const next = { ...p, ...patch };
+                saveChartPrefs(next, userId);
+                return next;
+              });
+              toast.success("Applied chart template.");
+            }}
             onOpenSettings={() => setModal("settings")}
             onOpenGoToDate={() => setModal("goToDate")}
             onNeedEarlierHistory={() => {
@@ -1358,6 +1474,7 @@ export function SuperchartWorkspace() {
                 void handleLoadEarlierHistory(true);
               }
             }}
+            activeQuoteChangePct={activeQuote?.changePct ?? null}
             lastBidAsk={bidAsk}
             isLiveStreaming={!replayActive && streamStatus === "connected"}
             loadingCandles={loadingCandles}
@@ -1381,7 +1498,13 @@ export function SuperchartWorkspace() {
             onSelectRangePreset={handleSelectRangePreset}
             onOpenGoToDate={() => setModal("goToDate")}
             prefs={prefs}
-            onUpdatePrefs={(patch) => setPrefs((p) => ({ ...p, ...patch }))}
+            onUpdatePrefs={(patch) => {
+              setPrefs((p) => {
+                const next = { ...p, ...patch };
+                saveChartPrefs(next, userId);
+                return next;
+              });
+            }}
             onScrollToTime={(sec) => setScrollToTimeSec(sec)}
             replayActive={replayActive}
             replaySelecting={replaySelecting}
@@ -1625,7 +1748,30 @@ export function SuperchartWorkspace() {
       {modal === "settings" && (
         <ChartSettingsModal
           prefs={prefs}
+          templates={chartTemplates}
+          onSaveTemplate={(name, tplPrefs) => {
+            const tpl: SuperchartSettingsTemplate = {
+              id: `ctpl-${Date.now()}`,
+              name,
+              prefs: tplPrefs,
+              createdAt: new Date().toISOString(),
+            };
+            const next = [tpl, ...chartTemplates];
+            setChartTemplates(next);
+            saveChartTemplates(next, userId);
+            toast.success(`Saved template "${name}"`);
+          }}
+          onDeleteTemplate={(id) => {
+            const next = chartTemplates.filter((t) => t.id !== id);
+            setChartTemplates(next);
+            saveChartTemplates(next, userId);
+          }}
           onUpdate={(patch) => setPrefs((p) => ({ ...p, ...patch }))}
+          onCommit={(nextPrefs) => {
+            setPrefs(nextPrefs);
+            saveChartPrefs(nextPrefs, userId);
+            toast.success("Chart settings saved.");
+          }}
           onClose={() => setModal(null)}
         />
       )}

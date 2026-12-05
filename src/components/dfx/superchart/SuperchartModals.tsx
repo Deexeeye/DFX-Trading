@@ -1,5 +1,5 @@
-import { useMemo, useState, type ChangeEvent } from "react";
-import { Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Check, ChevronDown, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import type { CandleBar, DataProviderId, ProviderConfig } from "@/components/dfx/backtest-live/types";
 import { parseHistoricalFile } from "@/lib/market-data/csv-importer";
 import { INDICATOR_PRESETS } from "@/lib/superchart/indicators-engine";
@@ -12,9 +12,12 @@ import {
   type AssetCategory,
   type DiscoveredOandaInstrument,
   type IndicatorTemplate,
+  type StatusLineTitleMode,
   type SuperchartAlert,
   type SuperchartIndicatorInstance,
+  type SuperchartPrecisionSetting,
   type SuperchartPreferences,
+  type SuperchartSettingsTemplate,
   type SuperchartTimeframe,
 } from "./types";
 
@@ -516,114 +519,819 @@ export function IndicatorsModal(props: {
   );
 }
 
-/* ---------------- 4. CHART APPEARANCE & SCALE SETTINGS MODAL ---------------- */
-export function ChartSettingsModal(props: {
-  prefs: SuperchartPreferences;
-  onUpdate: (patch: Partial<SuperchartPreferences>) => void;
-  onClose: () => void;
+/* ---------------- 4. TRADINGVIEW-STYLE CHART SETTINGS MODAL ---------------- */
+type SettingsTabId =
+  | "symbol"
+  | "statusLine"
+  | "scalesAndLines"
+  | "canvas"
+  | "trading"
+  | "alerts"
+  | "events";
+
+const SETTINGS_TABS: { id: SettingsTabId; label: string }[] = [
+  { id: "symbol", label: "Symbol" },
+  { id: "statusLine", label: "Status line" },
+  { id: "scalesAndLines", label: "Scales and lines" },
+  { id: "canvas", label: "Canvas" },
+  { id: "trading", label: "Trading" },
+  { id: "alerts", label: "Alerts" },
+  { id: "events", label: "Events" },
+];
+
+const PRECISION_OPTIONS: { value: SuperchartPrecisionSetting; label: string }[] = [
+  { value: "default", label: "Default" },
+  { value: "1", label: "1/1" },
+  { value: "10", label: "1/10" },
+  { value: "100", label: "1/100" },
+  { value: "1000", label: "1/1000" },
+  { value: "10000", label: "1/10000" },
+  { value: "100000", label: "1/100000" },
+  { value: "1000000", label: "1/1000000" },
+  { value: "10000000", label: "1/10000000" },
+];
+
+const TIMEZONE_OPTIONS: { value: string; label: string }[] = [
+  { value: "Africa/Nairobi", label: "(UTC+3) Nairobi" },
+  { value: "UTC", label: "(UTC) UTC" },
+  { value: "America/New_York", label: "(UTC-5) New York" },
+  { value: "Europe/London", label: "(UTC+0) London" },
+  { value: "Europe/Berlin", label: "(UTC+1) Berlin" },
+  { value: "Asia/Dubai", label: "(UTC+4) Dubai" },
+  { value: "Asia/Singapore", label: "(UTC+8) Singapore" },
+  { value: "Asia/Tokyo", label: "(UTC+9) Tokyo" },
+  { value: "Australia/Sydney", label: "(UTC+10) Sydney" },
+];
+
+function SettingsSidebarIcon({ tab }: { tab: SettingsTabId }) {
+  const common = {
+    width: 18,
+    height: 18,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.5,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+  switch (tab) {
+    case "symbol":
+      return (
+        <svg {...common}>
+          <path d="M8 4v3M8 15v5" />
+          <rect x="6" y="7" width="4" height="8" rx="0.7" />
+          <path d="M16 5v4M16 17v3" />
+          <rect x="14" y="9" width="4" height="8" rx="0.7" />
+        </svg>
+      );
+    case "statusLine":
+      return (
+        <svg {...common}>
+          <path d="M4 7h16M4 12h11M4 17h7" />
+        </svg>
+      );
+    case "scalesAndLines":
+      return (
+        <svg {...common}>
+          <path d="M6 5v13h13" />
+          <path d="M3.5 7.5L6 5l2.5 2.5" />
+          <path d="M16.5 15.5L19 18l-2.5 2.5" />
+        </svg>
+      );
+    case "canvas":
+      return (
+        <svg {...common}>
+          <path d="M15.5 4.5l4 4L9 19l-4.5 1 1-4.5z" />
+          <path d="M13 7l4 4" />
+        </svg>
+      );
+    case "trading":
+      return (
+        <svg {...common}>
+          <path d="M4 16l4.5-4.5 3.5 3.5 7.5-7.5" />
+          <circle cx="19.5" cy="7.5" r="2" fill="#ffffff" />
+          <circle cx="4" cy="16" r="1.5" fill="#ffffff" />
+        </svg>
+      );
+    case "alerts":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="13" r="7" />
+          <path d="M5 4L3 6M19 4l2 2" />
+          <path d="M12 9.5v3.5l2.5 1.5" />
+        </svg>
+      );
+    case "events":
+      return (
+        <svg {...common}>
+          <rect x="4" y="5" width="16" height="15" rx="2" />
+          <path d="M8 3v4M16 3v4M4 10h16" />
+        </svg>
+      );
+  }
+}
+
+function TvCheckbox({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
 }) {
   return (
-    <div className="tvsc-modal-back" onClick={props.onClose}>
-      <div className="tvsc-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="tvsc-modal-head">
-          <span>Chart Settings</span>
-          <button type="button" className="tvsc-btn" onClick={props.onClose}>
-            <X size={15} />
+    <label
+      className="tvsc-settings-check"
+      onClick={(e) => {
+        e.preventDefault();
+        onChange(!checked);
+      }}
+    >
+      <span className={`tvsc-tv-box ${checked ? "checked" : ""}`} role="checkbox" aria-checked={checked}>
+        {checked && <Check size={13} strokeWidth={2.8} />}
+      </span>
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function TvColorSwatch({
+  value,
+  disabled,
+  ariaLabel,
+  onChange,
+}: {
+  value: string;
+  disabled?: boolean;
+  ariaLabel: string;
+  onChange: (val: string) => void;
+}) {
+  return (
+    <label
+      className={`tvsc-settings-swatch-wrap ${disabled ? "disabled" : ""}`}
+      title={ariaLabel}
+    >
+      <span className="tvsc-settings-swatch-color" style={{ background: value }} />
+      <input
+        type="color"
+        aria-label={ariaLabel}
+        className="tvsc-settings-swatch-input"
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+function BackgroundOpacitySlider({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: number;
+  disabled?: boolean;
+  onChange: (val: number) => void;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  const updateFromClientX = (clientX: number) => {
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const pct = Math.round(Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100)));
+    onChange(pct);
+  };
+
+  return (
+    <div
+      ref={trackRef}
+      role="slider"
+      tabIndex={disabled ? -1 : 0}
+      aria-label="Status line background opacity"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
+      className="tvsc-opacity-slider-wrap"
+      style={{ opacity: disabled ? 0.4 : 1, cursor: disabled ? "not-allowed" : "pointer" }}
+      onPointerDown={(e) => {
+        if (disabled) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateFromClientX(e.clientX);
+      }}
+      onPointerMove={(e) => {
+        if (disabled || (e.buttons & 1) === 0) return;
+        updateFromClientX(e.clientX);
+      }}
+      onKeyDown={(e) => {
+        if (disabled) return;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          onChange(Math.max(0, value - 5));
+        } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          onChange(Math.min(100, value + 5));
+        }
+      }}
+    >
+      <div
+        className="tvsc-opacity-slider-fill"
+        style={{
+          background: "linear-gradient(90deg, rgba(41, 98, 255, 0) 0%, rgba(41, 98, 255, 1) 100%)",
+        }}
+      />
+      <div className="tvsc-opacity-slider-thumb" style={{ left: `${value}%` }} />
+    </div>
+  );
+}
+
+export function ChartSettingsModal(props: {
+  prefs: SuperchartPreferences;
+  templates?: SuperchartSettingsTemplate[];
+  onSaveTemplate?: (name: string, prefs: SuperchartPreferences) => void;
+  onDeleteTemplate?: (id: string) => void;
+  onUpdate: (patch: Partial<SuperchartPreferences>) => void;
+  onCommit: (nextPrefs: SuperchartPreferences) => void;
+  onClose: () => void;
+}) {
+  // Always open on Symbol tab by default
+  const [activeTab, setActiveTab] = useState<SettingsTabId>("symbol");
+  const initialSnapshotRef = useRef<SuperchartPreferences>(props.prefs);
+  const [draft, setDraft] = useState<SuperchartPreferences>(props.prefs);
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [savingTpl, setSavingTpl] = useState(false);
+  const [tplName, setTplName] = useState("");
+
+  const applyDraftPatch = (patch: Partial<SuperchartPreferences>) => {
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      props.onUpdate(patch);
+      return next;
+    });
+  };
+
+  const handleCancel = () => {
+    props.onUpdate(initialSnapshotRef.current);
+    props.onClose();
+  };
+
+  const handleOk = () => {
+    props.onCommit(draft);
+    props.onClose();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        props.onUpdate(initialSnapshotRef.current);
+        props.onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const normalizedTzValue = draft.timezone === "UTC+3" ? "Africa/Nairobi" : draft.timezone;
+
+  return (
+    <div className="tvsc-modal-back" onClick={handleCancel}>
+      <div
+        className="tvsc-settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (templateMenuOpen) setTemplateMenuOpen(false);
+        }}
+      >
+        {/* Top Header */}
+        <div className="tvsc-settings-head">
+          <span className="tvsc-settings-title">Settings</span>
+          <button
+            type="button"
+            className="tvsc-settings-close"
+            aria-label="Close Settings"
+            onClick={handleCancel}
+          >
+            <X size={19} strokeWidth={1.6} />
           </button>
         </div>
-        <div className="tvsc-modal-body" style={{ fontSize: 12.5 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <label style={{ display: "grid", gap: 4 }}>
-              Theme
-              <select
-                className="tvsc-input"
-                value={props.prefs.theme}
-                onChange={(e) => props.onUpdate({ theme: e.target.value as "dark" | "light" })}
+
+        {/* Left Navigation + Right Tab Content */}
+        <div className="tvsc-settings-body">
+          <nav className="tvsc-settings-nav" aria-label="Settings sections">
+            {SETTINGS_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`tvsc-settings-nav-btn ${activeTab === t.id ? "active" : ""}`}
+                onClick={() => setActiveTab(t.id)}
               >
-                <option value="dark">TradingView Dark (#131722)</option>
-                <option value="light">TradingView Light (#FFFFFF)</option>
-              </select>
-            </label>
-            <label style={{ display: "grid", gap: 4 }}>
-              Canvas Background ({props.prefs.theme})
-              <input
-                type="color"
-                value={props.prefs.theme === "dark" ? props.prefs.bgColorDark : props.prefs.bgColorLight}
-                onChange={(e) =>
-                  props.onUpdate(
-                    props.prefs.theme === "dark"
-                      ? { bgColorDark: e.target.value }
-                      : { bgColorLight: e.target.value },
-                  )
-                }
-              />
-            </label>
-            <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              Bull Candle Body
-              <input
-                type="color"
-                value={props.prefs.bullColor}
-                onChange={(e) => props.onUpdate({ bullColor: e.target.value, wickBullColor: e.target.value })}
-              />
-            </label>
-            <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              Bear Candle Body
-              <input
-                type="color"
-                value={props.prefs.bearColor}
-                onChange={(e) => props.onUpdate({ bearColor: e.target.value, wickBearColor: e.target.value })}
-              />
-            </label>
-          </div>
+                <SettingsSidebarIcon tab={t.id} />
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </nav>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <CheckOpt label="Grid Lines" checked={props.prefs.showGrid} onChange={(v) => props.onUpdate({ showGrid: v })} />
-            <CheckOpt label="Volume Overlay" checked={props.prefs.showVolume} onChange={(v) => props.onUpdate({ showVolume: v })} />
-            <CheckOpt label="Session Separators" checked={props.prefs.showSessionSeparators} onChange={(v) => props.onUpdate({ showSessionSeparators: v })} />
-            <CheckOpt label="Bar Close Countdown" checked={props.prefs.showCountdown} onChange={(v) => props.onUpdate({ showCountdown: v })} />
-            <CheckOpt label="Bid / Ask Horizontal Lines" checked={props.prefs.showBidAsk} onChange={(v) => props.onUpdate({ showBidAsk: v })} />
-            <CheckOpt label="DFX SUPERCHARTS Watermark" checked={props.prefs.showWatermark} onChange={(v) => props.onUpdate({ showWatermark: v })} />
-          </div>
+          <div className="tvsc-settings-content">
+            {/* ---------------- TAB 1: SYMBOL ---------------- */}
+            {activeTab === "symbol" && (
+              <>
+                <div className="tvsc-settings-sec">CANDLES</div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.colorBarsBasedOnPrevClose}
+                    onChange={(v) => applyDraftPatch({ colorBarsBasedOnPrevClose: v })}
+                    label="Color bars based on previous close"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showCandleBody}
+                    onChange={(v) => applyDraftPatch({ showCandleBody: v })}
+                    label="Body"
+                  />
+                  <div style={{ display: "inline-flex", gap: 8 }}>
+                    <TvColorSwatch
+                      value={draft.bullColor}
+                      disabled={!draft.showCandleBody}
+                      ariaLabel="Bullish candle body color"
+                      onChange={(val) => applyDraftPatch({ bullColor: val })}
+                    />
+                    <TvColorSwatch
+                      value={draft.bearColor}
+                      disabled={!draft.showCandleBody}
+                      ariaLabel="Bearish candle body color"
+                      onChange={(val) => applyDraftPatch({ bearColor: val })}
+                    />
+                  </div>
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showCandleBorders}
+                    onChange={(v) => applyDraftPatch({ showCandleBorders: v })}
+                    label="Borders"
+                  />
+                  <div style={{ display: "inline-flex", gap: 8 }}>
+                    <TvColorSwatch
+                      value={draft.borderBullColor}
+                      disabled={!draft.showCandleBorders}
+                      ariaLabel="Bullish candle border color"
+                      onChange={(val) => applyDraftPatch({ borderBullColor: val })}
+                    />
+                    <TvColorSwatch
+                      value={draft.borderBearColor}
+                      disabled={!draft.showCandleBorders}
+                      ariaLabel="Bearish candle border color"
+                      onChange={(val) => applyDraftPatch({ borderBearColor: val })}
+                    />
+                  </div>
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showCandleWick}
+                    onChange={(v) => applyDraftPatch({ showCandleWick: v })}
+                    label="Wick"
+                  />
+                  <div style={{ display: "inline-flex", gap: 8 }}>
+                    <TvColorSwatch
+                      value={draft.wickBullColor}
+                      disabled={!draft.showCandleWick}
+                      ariaLabel="Bullish candle wick color"
+                      onChange={(val) => applyDraftPatch({ wickBullColor: val })}
+                    />
+                    <TvColorSwatch
+                      value={draft.wickBearColor}
+                      disabled={!draft.showCandleWick}
+                      ariaLabel="Bearish candle wick color"
+                      onChange={(val) => applyDraftPatch({ wickBearColor: val })}
+                    />
+                  </div>
+                </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <label style={{ display: "grid", gap: 4 }}>
-              Price Scale Mode
-              <select
-                className="tvsc-input"
-                value={props.prefs.priceScaleMode}
-                onChange={(e) =>
-                  props.onUpdate({
-                    priceScaleMode: e.target.value as "normal" | "logarithmic" | "percentage",
-                  })
-                }
-              >
-                <option value="normal">Regular Linear</option>
-                <option value="logarithmic">Logarithmic</option>
-                <option value="percentage">Percentage (%)</option>
-              </select>
-            </label>
-            <label style={{ display: "grid", gap: 4 }}>
-              Bar Spacing ({props.prefs.barSpacing}px)
-              <input
-                type="range"
-                min={3}
-                max={22}
-                value={props.prefs.barSpacing}
-                onChange={(e) => props.onUpdate({ barSpacing: Number(e.target.value) })}
-              />
-            </label>
-          </div>
+                <div className="tvsc-settings-sec">DATA MODIFICATION</div>
+                <div className="tvsc-settings-row">
+                  <span style={{ minWidth: 112 }}>Precision</span>
+                  <select
+                    className="tvsc-settings-select"
+                    value={draft.precision}
+                    onChange={(e) =>
+                      applyDraftPatch({ precision: e.target.value as SuperchartPrecisionSetting })
+                    }
+                  >
+                    {PRECISION_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="tvsc-settings-row">
+                  <span style={{ minWidth: 112 }}>Timezone</span>
+                  <select
+                    className="tvsc-settings-select"
+                    value={normalizedTzValue}
+                    onChange={(e) => applyDraftPatch({ timezone: e.target.value })}
+                  >
+                    {TIMEZONE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
+            {/* ---------------- TAB 2: STATUS LINE ---------------- */}
+            {activeTab === "statusLine" && (
+              <>
+                <div className="tvsc-settings-sec">INSTRUMENT</div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineLogo}
+                    onChange={(v) => applyDraftPatch({ statusLineLogo: v })}
+                    label="Logo"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineTitle}
+                    onChange={(v) => applyDraftPatch({ statusLineTitle: v })}
+                    label="Title"
+                  />
+                  <select
+                    className="tvsc-settings-select"
+                    disabled={!draft.statusLineTitle}
+                    value={draft.statusLineTitleMode}
+                    onChange={(e) =>
+                      applyDraftPatch({ statusLineTitleMode: e.target.value as StatusLineTitleMode })
+                    }
+                  >
+                    <option value="Name">Name</option>
+                    <option value="Ticker">Ticker</option>
+                    <option value="Ticker and description">Ticker and description</option>
+                  </select>
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineOpenMarketStatus}
+                    onChange={(v) => applyDraftPatch({ statusLineOpenMarketStatus: v })}
+                    label="Open market status"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineChartValues}
+                    onChange={(v) => applyDraftPatch({ statusLineChartValues: v })}
+                    label="Chart values"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineBarChange}
+                    onChange={(v) => applyDraftPatch({ statusLineBarChange: v })}
+                    label="Bar change values"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineVolume}
+                    onChange={(v) => applyDraftPatch({ statusLineVolume: v })}
+                    label="Volume"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineLastDayChange}
+                    onChange={(v) => applyDraftPatch({ statusLineLastDayChange: v })}
+                    label="Last day change values"
+                  />
+                </div>
+                <div className="tvsc-settings-row" style={{ marginBottom: 2 }}>
+                  <TvCheckbox
+                    checked={draft.statusLineBuySell}
+                    onChange={(v) => applyDraftPatch({ statusLineBuySell: v })}
+                    label="Buy/sell buttons"
+                  />
+                </div>
+                <div style={{ fontSize: 12, color: "#787b86", marginBottom: 14 }}>
+                  Displays buy and sell buttons directly on the chart
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineBackground}
+                    onChange={(v) => applyDraftPatch({ statusLineBackground: v })}
+                    label="Background"
+                  />
+                  <BackgroundOpacitySlider
+                    value={draft.statusLineBgOpacity}
+                    disabled={!draft.statusLineBackground}
+                    onChange={(val) => applyDraftPatch({ statusLineBgOpacity: val })}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* ---------------- TAB 3: SCALES AND LINES ---------------- */}
+            {activeTab === "scalesAndLines" && (
+              <>
+                <div className="tvsc-settings-sec">PRICE SCALE</div>
+                <div className="tvsc-settings-row">
+                  <span style={{ minWidth: 136 }}>Price scale mode</span>
+                  <select
+                    className="tvsc-settings-select"
+                    value={draft.priceScaleMode}
+                    onChange={(e) =>
+                      applyDraftPatch({
+                        priceScaleMode: e.target.value as "normal" | "logarithmic" | "percentage",
+                      })
+                    }
+                  >
+                    <option value="normal">Regular</option>
+                    <option value="logarithmic">Logarithmic</option>
+                    <option value="percentage">Percentage (%)</option>
+                  </select>
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.autoScale}
+                    onChange={(v) => applyDraftPatch({ autoScale: v })}
+                    label="Auto (fits data to screen)"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showCountdown}
+                    onChange={(v) => applyDraftPatch({ showCountdown: v })}
+                    label="Countdown to bar close"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showBidAsk}
+                    onChange={(v) => applyDraftPatch({ showBidAsk: v })}
+                    label="Bid and Ask labels & lines"
+                  />
+                </div>
+                <div className="tvsc-settings-sec">TIME SCALE &amp; CURSOR</div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.lockVerticalCursorByTime}
+                    onChange={(v) => applyDraftPatch({ lockVerticalCursorByTime: v })}
+                    label="Lock vertical cursor line by time"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* ---------------- TAB 4: CANVAS ---------------- */}
+            {activeTab === "canvas" && (
+              <>
+                <div className="tvsc-settings-sec">APPEARANCE</div>
+                <div className="tvsc-settings-row">
+                  <span style={{ minWidth: 136 }}>Color theme</span>
+                  <select
+                    className="tvsc-settings-select"
+                    value={draft.theme}
+                    onChange={(e) => applyDraftPatch({ theme: e.target.value as "dark" | "light" })}
+                  >
+                    <option value="dark">Dark (#131722)</option>
+                    <option value="light">Light (#FFFFFF)</option>
+                  </select>
+                </div>
+                <div className="tvsc-settings-row">
+                  <span style={{ minWidth: 136 }}>Background</span>
+                  <TvColorSwatch
+                    value={draft.theme === "dark" ? draft.bgColorDark : draft.bgColorLight}
+                    ariaLabel="Canvas background color"
+                    onChange={(val) =>
+                      applyDraftPatch(
+                        draft.theme === "dark" ? { bgColorDark: val } : { bgColorLight: val },
+                      )
+                    }
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showGrid}
+                    onChange={(v) => applyDraftPatch({ showGrid: v })}
+                    label="Grid lines"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showVolume}
+                    onChange={(v) => applyDraftPatch({ showVolume: v })}
+                    label="Volume histogram"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showWatermark}
+                    onChange={(v) => applyDraftPatch({ showWatermark: v })}
+                    label="DFX Supercharts watermark"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <span style={{ minWidth: 136 }}>Bar spacing ({draft.barSpacing}px)</span>
+                  <input
+                    type="range"
+                    min={3}
+                    max={22}
+                    value={draft.barSpacing}
+                    onChange={(e) => applyDraftPatch({ barSpacing: Number(e.target.value) })}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* ---------------- TAB 5: TRADING ---------------- */}
+            {activeTab === "trading" && (
+              <>
+                <div className="tvsc-settings-sec">GENERAL</div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.statusLineBuySell}
+                    onChange={(v) => applyDraftPatch({ statusLineBuySell: v })}
+                    label="Buy/sell buttons"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showBidAsk}
+                    onChange={(v) => applyDraftPatch({ showBidAsk: v })}
+                    label="Show Bid / Ask lines on chart"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showPositionsOnChart}
+                    onChange={(v) => applyDraftPatch({ showPositionsOnChart: v })}
+                    label="Positions & SL/TP lines on chart"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* ---------------- TAB 6: ALERTS ---------------- */}
+            {activeTab === "alerts" && (
+              <>
+                <div className="tvsc-settings-sec">CHART ALERTS</div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showAlertLinesOnChart}
+                    onChange={(v) => applyDraftPatch({ showAlertLinesOnChart: v })}
+                    label="Alert price lines on chart"
+                  />
+                </div>
+                <div style={{ fontSize: 12, color: "#787b86", lineHeight: 1.45 }}>
+                  Right-click anywhere on the chart and choose <strong>Add alert... (Alt + A)</strong> to create real-time price alerts at the hovered level.
+                </div>
+              </>
+            )}
+
+            {/* ---------------- TAB 7: EVENTS ---------------- */}
+            {activeTab === "events" && (
+              <>
+                <div className="tvsc-settings-sec">ECONOMIC &amp; SESSION EVENTS</div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showSessionSeparators}
+                    onChange={(v) => applyDraftPatch({ showSessionSeparators: v })}
+                    label="Session breaks"
+                  />
+                </div>
+                <div className="tvsc-settings-row">
+                  <TvCheckbox
+                    checked={draft.showEconomicEvents}
+                    onChange={(v) => applyDraftPatch({ showEconomicEvents: v })}
+                    label="Economic events marker on chart"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="tvsc-settings-foot">
+          <div style={{ position: "relative" }}>
             <button
               type="button"
-              className="tvsc-btn-outline"
-              onClick={() => props.onUpdate(DEFAULT_SUPERCHART_PREFS)}
+              className="tvsc-settings-btn-outline"
+              onClick={(e) => {
+                e.stopPropagation();
+                setTemplateMenuOpen((v) => !v);
+              }}
             >
-              Reset Defaults
+              <span>Template</span>
+              <ChevronDown size={14} />
             </button>
-            <button type="button" className="tvsc-btn-primary" onClick={props.onClose}>
-              Done
+
+            {templateMenuOpen && (
+              <div
+                className="tvsc-tv-ctx"
+                style={{ position: "absolute", left: 0, bottom: 40, width: 220 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="tvsc-tv-ctx-item"
+                  onClick={() => {
+                    applyDraftPatch(DEFAULT_SUPERCHART_PREFS);
+                    setTemplateMenuOpen(false);
+                  }}
+                >
+                  <span className="tvsc-tv-ctx-icon" />
+                  <span>Apply defaults</span>
+                  <span />
+                </button>
+                <button
+                  type="button"
+                  className="tvsc-tv-ctx-item"
+                  onClick={() => setSavingTpl(true)}
+                >
+                  <span className="tvsc-tv-ctx-icon" />
+                  <span>Save as...</span>
+                  <span />
+                </button>
+                {savingTpl && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = tplName.trim();
+                      if (!clean) return;
+                      props.onSaveTemplate?.(clean, draft);
+                      setTplName("");
+                      setSavingTpl(false);
+                      setTemplateMenuOpen(false);
+                    }}
+                    style={{ padding: "6px 10px", display: "flex", gap: 4 }}
+                  >
+                    <input
+                      autoFocus
+                      value={tplName}
+                      onChange={(e) => setTplName(e.target.value)}
+                      placeholder="Template name"
+                      style={{
+                        flex: 1,
+                        height: 28,
+                        padding: "0 8px",
+                        border: "1px solid #d1d4dc",
+                        borderRadius: 4,
+                        fontSize: 12,
+                        background: "#ffffff",
+                        color: "#131722",
+                      }}
+                    />
+                    <button type="submit" className="tvsc-settings-btn-ok" style={{ height: 28, padding: "0 10px", fontSize: 12 }}>
+                      Save
+                    </button>
+                  </form>
+                )}
+                {(props.templates ?? []).length > 0 && <div className="tvsc-tv-ctx-sep" />}
+                {(props.templates ?? []).map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingRight: 8 }}
+                  >
+                    <button
+                      type="button"
+                      className="tvsc-tv-ctx-item"
+                      style={{ flex: 1 }}
+                      onClick={() => {
+                        applyDraftPatch(tpl.prefs);
+                        setTemplateMenuOpen(false);
+                      }}
+                    >
+                      <span className="tvsc-tv-ctx-icon" />
+                      <span>{tpl.name}</span>
+                      <span />
+                    </button>
+                    {props.onDeleteTemplate && (
+                      <button
+                        type="button"
+                        onClick={() => props.onDeleteTemplate?.(tpl.id)}
+                        style={{ border: "none", background: "transparent", color: "#787b86", cursor: "pointer" }}
+                        title="Delete template"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: 10 }}>
+            <button type="button" className="tvsc-settings-btn-outline" onClick={handleCancel}>
+              Cancel
+            </button>
+            <button type="button" className="tvsc-settings-btn-ok" onClick={handleOk}>
+              Ok
             </button>
           </div>
         </div>
